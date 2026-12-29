@@ -57,7 +57,6 @@ canvas{max-width:100%!important;max-height:200px!important}
 .scroll{overflow:visible}
 tr{break-inside:avoid}
 }
-/* ---------- Tata letak aplikasi ---------- */
 section{border-radius:12px}
 input,select,button{border-radius:8px;min-height:42px}
 .top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:var(--card);border-bottom:1px solid var(--line)}
@@ -111,7 +110,7 @@ body.printing #v-dash,body.printing #v-hist{display:block!important}
     </form>
     <span id="loginMsg" class="out" role="alert"></span>
     <small id="defHint"></small>
-    <small>Aplikasi ini berjalan sepenuhnya di browser (localStorage). Pengamanan login hanya cocok untuk penggunaan internal atau ringan.</small>
+    <small id="syncStatus">Mode cloud Supabase aktif (dengan cache lokal).</small>
   </section>
 </div>
 
@@ -241,16 +240,24 @@ body.printing #v-dash,body.printing #v-hist{display:block!important}
     </form>
   </section>
   <section class="adm"><h2>Akun lain</h2><div id="accounts"></div></section>
-  <small>Password disimpan sebagai hash SHA-256. Karena data ada di browser ini, pengamanannya hanya cocok untuk penggunaan internal atau ringan.</small>
+  <small>Password disimpan sebagai hash SHA-256. Tersinkron ke Supabase agar bisa login lintas perangkat.</small>
 </div>
 </main>
 </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 'use strict';
+// GANTI 'ISI_PROJECT_URL_KAMU' dengan Project URL dari Supabase: Settings -> Data API
+const SUPABASE_URL = 'https://zgbvevpmvbdqvmijglzi.supabase.co/rest/v1/';
+const SUPABASE_KEY = 'sb_publishable_DFetapiXjqbf4TFRxc94Ng_7jXB68Bk';
+const sb = (SUPABASE_URL.startsWith('http') && SUPABASE_KEY)
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+  : null;
+
 const KEY = 'bukukas.v1';
 const PRESET = {
   in: ['Gaji', 'Penjualan', 'Lainnya'],
@@ -259,9 +266,7 @@ const PRESET = {
 const NAME = { in: 'Pemasukan', out: 'Pengeluaran' };
 const $ = id => document.getElementById(id);
 const rp = n => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n);
-// Semua teks dari pengguna wajib lewat esc() sebelum masuk innerHTML (cegah XSS)
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-// Tanggal memakai zona waktu perangkat, bukan UTC
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const tgl = s => parse(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -273,7 +278,6 @@ let users = [], me = null, view = 'dash', printing = false;
 const UKEY = KEY + '.users', SKEY = KEY + '.session';
 const isAdmin = () => me?.role === 'admin';
 
-/* ---------- Penyimpanan ---------- */
 function validTx(t) {
   return t && typeof t.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.date) && iso(parse(t.date)) === t.date &&
     (t.type === 'in' || t.type === 'out') && typeof t.cat === 'string' && t.cat.trim() !== '' &&
@@ -287,30 +291,41 @@ function clean(data) {
   }
   return { tx: data.tx.filter(validTx), cats };
 }
-function load() {
+function loadLocal() {
   try {
     const raw = localStorage.getItem(KEY);
     db = raw ? clean(JSON.parse(raw)) : { tx: [], cats: { in: [], out: [] } };
     locked = false;
   } catch (e) {
     locked = true;
-    alert('Data tersimpan tidak bisa dibaca. Penyimpanan dikunci agar data lama tidak tertimpa.');
   }
 }
-function save(next) {
+async function syncDbFromCloud() {
+  if (!sb) return;
+  const { data, error } = await sb.from('kas_data').select('payload').eq('id', 'main').maybeSingle();
+  if (error || !data?.payload) return;
+  try {
+    db = clean(data.payload);
+    localStorage.setItem(KEY, JSON.stringify(db));
+  } catch (e) {}
+}
+async function save(next) {
   if (!isAdmin()) return false;
   if (locked) { alert('Penyimpanan terkunci, perubahan tidak disimpan.'); return false; }
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
     db = next;
+    if (sb) {
+      const { error } = await sb.from('kas_data').upsert({ id: 'main', payload: next, updated_at: new Date().toISOString() });
+      if (error) alert('Tersimpan lokal, tapi gagal sync ke Supabase: ' + error.message);
+    }
     return true;
   } catch (e) {
-    alert('Gagal menyimpan. Penyimpanan browser penuh atau diblokir.');
+    alert('Gagal menyimpan.');
     return false;
   }
 }
 
-/* ---------- Kategori ---------- */
 const catsOf = type => [...new Set([...PRESET[type], ...db.cats[type], ...db.tx.filter(t => t.type === type).map(t => t.cat)])];
 const option = (v, label = v) => `<option value="${esc(v)}">${esc(label)}</option>`;
 function fillCats(selected) {
@@ -331,7 +346,6 @@ function fillFilterCats() {
   $('fCat').value = list.includes(cur) ? cur : '';
 }
 
-/* ---------- Filter dan ringkasan ---------- */
 function select(from, to, useFilters) {
   const type = useFilters ? $('fType').value : '', cat = useFilters ? $('fCat').value : '';
   const q = useFilters ? $('q').value.trim().toLowerCase() : '';
@@ -347,7 +361,6 @@ function totals(list) {
   r.net = r.in - r.out;
   return r;
 }
-// Periode pembanding: bulan sebelumnya, atau rentang sepanjang sama tepat sebelumnya
 function previousRange() {
   const from = $('dFrom').value, to = $('dTo').value;
   if (!from || !to || from > to) return null;
@@ -375,14 +388,10 @@ function summary(list) {
   $('net').className = now.net < 0 ? 'out' : '';
 }
 
-/* ---------- Grafik ---------- */
 function charts(list) {
   trendChart?.destroy();
   pieChart?.destroy();
-  if (!window.Chart) {
-    $('noTrend').textContent = $('noPie').textContent = 'Grafik butuh koneksi internet untuk memuat Chart.js.';
-    return;
-  }
+  if (!window.Chart) return;
   const css = getComputedStyle(document.documentElement);
   const color = v => css.getPropertyValue(v).trim();
   Chart.defaults.color = color('--mute');
@@ -415,7 +424,6 @@ function charts(list) {
   $('noPie').textContent = by.size ? '' : 'Belum ada pengeluaran pada filter ini.';
 }
 
-/* ---------- Tampilan ---------- */
 const periodText = (a, b) => `${a ? tgl(a) : 'awal'} sampai ${b ? tgl(b) : 'akhir'}`;
 function render() {
   if (!me) return;
@@ -459,7 +467,6 @@ function show(v) {
 }
 document.querySelector('nav').onclick = e => { if (e.target.dataset.view) show(e.target.dataset.view); };
 
-/* ---------- Form ---------- */
 function resetForm() {
   editId = null;
   $('form').reset();
@@ -468,7 +475,7 @@ function resetForm() {
   $('cancel').hidden = true;
   fillCats();
 }
-$('form').onsubmit = e => {
+$('form').onsubmit = async e => {
   e.preventDefault();
   if (!isAdmin()) return;
   const amount = Number($('amount').value.replace(/\D/g, ''));
@@ -483,7 +490,7 @@ $('form').onsubmit = e => {
   const i = next.tx.findIndex(t => t.id === item.id);
   if (i < 0) next.tx.push(item); else next.tx[i] = item;
   if (!catsOf(type).includes(cat)) next.cats[type].push(cat);
-  if (!save(next)) return;
+  if (!await save(next)) return;
   resetForm();
   render();
   $('msg').textContent = 'Transaksi disimpan.';
@@ -495,7 +502,7 @@ $('amount').oninput = e => {
 $('type').onchange = () => fillCats();
 $('cat').onchange = toggleNew;
 $('cancel').onclick = () => { resetForm(); $('msg').textContent = ''; };
-$('rows').onclick = e => {
+$('rows').onclick = async e => {
   const { edit, del } = e.target.dataset;
   const t = db.tx.find(x => x.id === (edit || del));
   if (!t || !isAdmin()) return;
@@ -512,14 +519,13 @@ $('rows').onclick = e => {
     $('msg').textContent = '';
     $('form').scrollIntoView({ block: 'center' });
   } else if (confirm(`Hapus transaksi ${t.cat} ${rp(t.amount)} tanggal ${tgl(t.date)}?`)) {
-    if (save({ ...db, tx: db.tx.filter(x => x.id !== t.id) })) {
+    if (await save({ ...db, tx: db.tx.filter(x => x.id !== t.id) })) {
       if (editId === t.id) resetForm();
       render();
     }
   }
 };
 
-/* ---------- Filter ---------- */
 function monthFilter(a = 'from', b = 'to') {
   const n = new Date();
   $(a).value = iso(new Date(n.getFullYear(), n.getMonth(), 1));
@@ -531,7 +537,6 @@ $('all').onclick = () => { ['from', 'to', 'fType', 'fCat', 'q'].forEach(id => $(
 $('dMonth').onclick = () => { monthFilter('dFrom', 'dTo'); render(); };
 $('dAll').onclick = () => { $('dFrom').value = $('dTo').value = ''; render(); };
 
-/* ---------- Export, backup, restore ---------- */
 function download(content, name, mime) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([content], { type: mime }));
@@ -542,7 +547,6 @@ function download(content, name, mime) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 const HEAD = ['Tanggal', 'Jenis', 'Kategori', 'Catatan', 'Nominal'];
-// Teks yang diawali = + - @ diberi tanda kutip agar tidak dijalankan sebagai rumus
 const safe = s => /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
 const table = () => filtered().reverse().map(t => [t.date, NAME[t.type], safe(t.cat), safe(t.note), t.amount]);
 function exportCSV() {
@@ -553,21 +557,11 @@ function exportCSV() {
 }
 $('csv').onclick = exportCSV;
 $('xlsx').onclick = () => {
-  if (!window.XLSX) {
-    alert('Library Excel tidak termuat (offline). File CSV akan diunduh sebagai gantinya.');
-    return exportCSV();
-  }
+  if (!window.XLSX) return exportCSV();
   const rows = filtered().reverse().map(t => [t.date, NAME[t.type], t.cat, t.note, t.amount]);
   const ws = XLSX.utils.aoa_to_sheet([HEAD, ...rows]);
-  ws['!cols'] = [12, 14, 18, 40, 16].map(wch => ({ wch }));
-  rows.forEach((_, i) => ws['E' + (i + 2)].z = '#,##0');
-  const s = totals(filtered());
-  const ws2 = XLSX.utils.aoa_to_sheet([['Ringkasan', 'Rupiah'], ['Total pemasukan', s.in], ['Total pengeluaran', s.out], ['Saldo bersih', s.net]]);
-  ws2['!cols'] = [{ wch: 22 }, { wch: 18 }];
-  ['B2', 'B3', 'B4'].forEach(c => ws2[c].z = '#,##0');
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Transaksi');
-  XLSX.utils.book_append_sheet(wb, ws2, 'Ringkasan');
   XLSX.writeFile(wb, `kas-${iso(new Date())}.xlsx`);
 };
 $('backup').onclick = () => download(JSON.stringify(db, null, 2), `backup-kas-${iso(new Date())}.json`, 'application/json');
@@ -579,24 +573,15 @@ $('file').onchange = async e => {
   try {
     const raw = JSON.parse(await f.text());
     const data = clean(raw);
-    const skipped = raw.tx.length - data.tx.length;
     const replace = $('mode').value === 'replace';
-    if (!confirm(`${replace ? 'HAPUS semua data sekarang dan ganti dengan' : 'Gabungkan (ID sama diganti versi backup)'} ${data.tx.length} transaksi dari backup?${skipped ? ` ${skipped} data tidak valid dilewati.` : ''}`)) return;
     const map = new Map((replace ? [] : db.tx).map(t => [t.id, t]));
     data.tx.forEach(t => map.set(t.id, t));
     const cats = {};
     for (const k of ['in', 'out']) cats[k] = [...new Set([...(replace ? [] : db.cats[k]), ...data.cats[k]])];
-    if (save({ tx: [...map.values()], cats })) {
-      resetForm();
-      render();
-      alert('Restore selesai. Pilih "Semua data" di History jika transaksi belum terlihat.');
-    }
-  } catch (err) {
-    alert('File backup tidak valid: ' + err.message);
-  }
+    if (await save({ tx: [...map.values()], cats })) { resetForm(); render(); alert('Restore selesai.'); }
+  } catch (err) { alert('File backup tidak valid: ' + err.message); }
 };
 
-/* ---------- Tema dan cetak ---------- */
 const root = document.documentElement;
 function setTheme(t) { root.dataset.theme = t; }
 let saved;
@@ -607,7 +592,6 @@ $('theme').onclick = () => {
   try { localStorage.setItem(KEY + '.theme', root.dataset.theme); } catch (e) {}
   render();
 };
-// Laporan dicetak dengan tema terang dan mengikuti filter History
 let before;
 addEventListener('beforeprint', () => {
   if (!me || printing) return;
@@ -626,7 +610,7 @@ addEventListener('afterprint', () => {
 });
 $('print').onclick = () => print();
 
-/* ---------- Akun dan login ---------- */
+/* ---------- Akun & Login (Supabase + Cache Lokal) ---------- */
 async function hash(password, salt) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + password));
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -636,16 +620,47 @@ async function makeUser(name, password, role, def = false) {
   return { id: newId(), name, role, salt, hash: await hash(password, salt), def };
 }
 const validUser = u => u && ['id', 'name', 'salt', 'hash'].every(k => typeof u[k] === 'string') && (u.role === 'admin' || u.role === 'client');
-function readUsers() {
+
+async function loadUsers() {
+  if (sb) {
+    const { data, error } = await sb.from('accounts').select('*');
+    if (!error && Array.isArray(data)) {
+      const mapped = data.map(row => ({
+        id: String(row.id),
+        name: String(row.username || row.name || '').toLowerCase(),
+        role: row.role === 'admin' ? 'admin' : 'client',
+        salt: String(row.salt || 'legacy'),
+        hash: String(row.password || row.hash || ''),
+        def: !!row.def
+      })).filter(u => u.name && u.hash);
+      if (mapped.length) {
+        users = mapped;
+        localStorage.setItem(UKEY, JSON.stringify(users));
+        return;
+      }
+    }
+  }
   const raw = localStorage.getItem(UKEY);
-  if (!raw) return null;
-  const list = JSON.parse(raw).filter(validUser);
-  if (!list.some(u => u.role === 'admin')) throw new Error('Data akun rusak');
-  return list;
+  users = raw ? JSON.parse(raw).filter(validUser) : [];
 }
-function saveUsers(next) {
-  try { localStorage.setItem(UKEY, JSON.stringify(next)); users = next; return true; }
-  catch (e) { alert('Gagal menyimpan data akun.'); return false; }
+async function upsertUserCloud(u) {
+  if (!sb) return true;
+  const { error } = await sb.from('accounts').upsert({
+    id: u.id,
+    username: u.name,
+    password: u.hash,
+    role: u.role,
+    salt: u.salt,
+    def: !!u.def
+  }, { onConflict: 'username' });
+  if (error) { alert('Gagal simpan akun ke Supabase: ' + error.message); return false; }
+  return true;
+}
+async function deleteUserCloud(u) {
+  if (!sb) return true;
+  const { error } = await sb.from('accounts').delete().eq('username', u.name);
+  if (error) { alert('Gagal hapus akun di Supabase: ' + error.message); return false; }
+  return true;
 }
 function enter(user) {
   me = user;
@@ -654,7 +669,7 @@ function enter(user) {
   document.body.classList.toggle('client', !!me && !isAdmin());
   $('selfForm').reset(); $('addForm').reset(); $('accounts').innerHTML = '';
   $('loginForm').reset();
-  $('defHint').textContent = users.some(u => u.def) ? 'Akun awal: admin / admin123 dan client / client123. Segera ganti passwordnya lewat menu Akun.' : '';
+  $('defHint').textContent = users.some(u => u.def) ? 'Akun awal: admin / admin123 dan client / client123.' : '';
   try { me ? sessionStorage.setItem(SKEY, me.id) : sessionStorage.removeItem(SKEY); } catch (e) {}
   if (!me) return;
   $('who').textContent = me.name;
@@ -666,10 +681,19 @@ function enter(user) {
 }
 $('loginForm').onsubmit = async e => {
   e.preventDefault();
+  await loadUsers();
   const name = $('user').value.trim().toLowerCase();
+  const pass = $('pass').value;
   const u = users.find(x => x.name === name);
-  if (u && await hash($('pass').value, u.salt) === u.hash) { $('loginMsg').textContent = ''; enter(u); }
-  else $('loginMsg').textContent = 'Username atau password salah.';
+  if (!u) return void ($('loginMsg').textContent = 'Username atau password salah.');
+  const ok = (u.salt === 'legacy' && u.hash === pass) || (await hash(pass, u.salt) === u.hash);
+  if (ok) {
+    $('loginMsg').textContent = '';
+    await syncDbFromCloud();
+    enter(u);
+  } else {
+    $('loginMsg').textContent = 'Username atau password salah.';
+  }
 };
 $('logout').onclick = () => enter(null);
 
@@ -686,7 +710,6 @@ function openAccount() {
   renderAccounts();
 }
 const say = text => { $('aMsg').textContent = text; $('aMsg').scrollIntoView({ block: 'nearest' }); };
-// Kembalikan pesan kesalahan, atau string kosong jika valid
 function checkAccount(name, password, id) {
   if (!name) return 'Isi username.';
   if (users.some(u => u.name === name && u.id !== id)) return 'Username sudah dipakai.';
@@ -696,9 +719,14 @@ function checkAccount(name, password, id) {
 async function updateUser(id, name, password) {
   const u = users.find(x => x.id === id);
   if (!u) return false;
-  const changes = { name };
-  if (password) Object.assign(changes, { hash: await hash(password, u.salt), def: false });
-  return saveUsers(users.map(x => x.id === id ? { ...x, ...changes } : x));
+  const updated = { ...u, name, def: password ? false : u.def };
+  if (password) {
+    updated.salt = newId() + newId();
+    updated.hash = await hash(password, updated.salt);
+  }
+  if (!await upsertUserCloud(updated)) return false;
+  await loadUsers();
+  return true;
 }
 $('selfForm').onsubmit = async e => {
   e.preventDefault();
@@ -706,9 +734,10 @@ $('selfForm').onsubmit = async e => {
   const error = checkAccount(name, password, me.id);
   if (error) return say(error);
   if (password !== $('sNew2').value) return say('Ulangan password baru tidak sama.');
-  if (await hash($('sOld').value, me.salt) !== me.hash) return say('Password saat ini salah.');
+  const ok = (me.salt === 'legacy' && me.hash === $('sOld').value) || (await hash($('sOld').value, me.salt) === me.hash);
+  if (!ok) return say('Password saat ini salah.');
   if (!await updateUser(me.id, name, password)) return;
-  me = users.find(u => u.id === me.id);
+  me = users.find(u => u.name === name) || me;
   $('who').textContent = me.name;
   openAccount();
   say('Akun Anda diperbarui.');
@@ -725,7 +754,8 @@ $('accounts').onclick = async e => {
     if (!await updateUser(u.id, name, p.value)) return;
     say(`Akun ${name} diperbarui.`);
   } else {
-    if (!confirm(`Hapus akun ${u.name}?`) || !saveUsers(users.filter(x => x.id !== u.id))) return;
+    if (!confirm(`Hapus akun ${u.name}?`) || !await deleteUserCloud(u)) return;
+    await loadUsers();
     say(`Akun ${u.name} dihapus.`);
   }
   renderAccounts();
@@ -737,35 +767,32 @@ $('addForm').onsubmit = async e => {
   const error = checkAccount(name, password);
   if (error) return say(error);
   const user = await makeUser(name, password, $('nRole').value);
-  if (!saveUsers([...users, user])) return;
+  if (!await upsertUserCloud(user)) return;
+  await loadUsers();
   $('addForm').reset();
-  say(`Akun ${name} dibuat.`);
+  say(`Akun ${name} dibuat & tersinkron ke cloud.`);
   renderAccounts();
 };
 
-// Sinkron jika aplikasi dibuka di dua tab
-addEventListener('storage', e => {
-  if (e.key === KEY) { load(); render(); }
-  if (e.key === UKEY) {
-    try { users = readUsers() || users; } catch (err) { return; }
-    if (me) { const u = users.find(x => x.id === me.id); if (!u) enter(null); else me = u; }
-  }
-});
-
 (async () => {
-  load();
-  try {
-    if (!crypto.subtle) throw new Error('Buka lewat HTTPS atau sebagai file lokal di browser desktop');
-    users = readUsers();
-    if (!users) saveUsers([await makeUser('admin', 'admin123', 'admin', true), await makeUser('client', 'client123', 'client', true)]);
-    let id;
-    try { id = sessionStorage.getItem(SKEY); } catch (e) {}
-    enter(users.find(u => u.id === id) || null);
-  } catch (e) {
-    users = [];
+  loadLocal();
+  if (!sb) {
     $('login').hidden = false;
-    $('loginMsg').textContent = 'Login tidak bisa disiapkan: ' + e.message;
+    $('loginMsg').textContent = 'Isi SUPABASE_URL terlebih dahulu di dalam kode HTML.';
+    return;
   }
+  await loadUsers();
+  if (!users.length) {
+    const defAdmin = await makeUser('admin', 'admin123', 'admin', true);
+    const defClient = await makeUser('client', 'client123', 'client', true);
+    await upsertUserCloud(defAdmin);
+    await upsertUserCloud(defClient);
+    await loadUsers();
+  }
+  await syncDbFromCloud();
+  let id;
+  try { id = sessionStorage.getItem(SKEY); } catch (e) {}
+  enter(users.find(u => u.id === id) || null);
 })();
 </script>
 </body>
