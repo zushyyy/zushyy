@@ -14,11 +14,11 @@ main{max-width:1100px;margin:auto;padding:16px;display:grid;gap:16px}
 main>*{min-width:0}
 header,.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 header h1{margin:0 auto 0 0;font-size:1.6rem}
-section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
 h2{font-size:1.05rem;margin:0 0 12px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 label{display:grid;gap:4px;font-size:.85rem;color:var(--mute)}
-input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:8px 10px;min-width:0;width:100%}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0;width:100%;min-height:42px}
 button{width:auto;cursor:pointer;font-weight:500}
 button.primary{background:var(--acc);border-color:var(--acc);color:var(--card)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
@@ -39,26 +39,6 @@ td.num,th.num{text-align:right;white-space:nowrap}
 td.note{overflow-wrap:anywhere;min-width:140px}
 [hidden]{display:none!important}
 #printHead{display:none}
-@media(max-width:720px){
-.charts{grid-template-columns:1fr}
-.sum{grid-template-columns:1fr}
-.sum div+div{border-left:0;border-top:1px solid var(--line)}
-}
-@media print{
-@page{margin:12mm}
-body{background:#fff;font-size:11px}
-main{padding:0;display:block}
-section{margin-bottom:10px;border-color:#aaa}
-header,.noprint{display:none!important}
-#printHead{display:block}
-.charts{grid-template-columns:1fr 1fr}
-.box{height:200px}
-canvas{max-width:100%!important;max-height:200px!important}
-.scroll{overflow:visible}
-tr{break-inside:avoid}
-}
-section{border-radius:12px}
-input,select,button{border-radius:8px;min-height:42px}
 .top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:var(--card);border-bottom:1px solid var(--line)}
 .top h1{margin:0 auto 0 0;font-size:1.25rem}
 .badge{font-size:.75rem;font-weight:700;padding:2px 10px;border-radius:99px;border:1px solid var(--acc);color:var(--acc)}
@@ -75,27 +55,26 @@ main{width:100%;margin:0;align-content:start}
 #login{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:16px}
 #login section{width:min(360px,100%);display:grid;gap:12px;border-top:5px double var(--acc)}
 #login h1{margin:0}
-dialog{width:min(520px,94vw);max-height:85vh;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px}
-dialog::backdrop{background:#0008}
 .acct{display:grid;grid-template-columns:1fr 1fr auto auto;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 body.client .adm{display:none!important}
-@media screen and (max-width:720px){
+@media(max-width:720px){
+.charts,.sum{grid-template-columns:1fr}
+.sum div+div{border-left:0;border-top:1px solid var(--line)}
 input,select{font-size:16px}
 .shell{display:block}
 nav{position:fixed;z-index:5;inset:auto 0 0 0;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
 nav button{text-align:center;font-size:.7rem;line-height:1.25;padding:6px 2px}
 main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 .acct{grid-template-columns:1fr 1fr}
-#v-hist thead{display:none}
-#v-hist tr{display:grid;grid-template-columns:1fr auto;border-bottom:1px solid var(--line);padding:8px 0}
-#v-hist td{border:0;padding:2px 0;text-align:left}
-#v-hist td.note{grid-column:1/-1;min-width:0}
 }
 @media print{
-.top,nav,#login,#period,dialog,#recentBox,h2.title{display:none!important}
+@page{margin:12mm}
+body{background:#fff;font-size:11px}
+main{padding:0;display:block}
+section{margin-bottom:10px;border-color:#aaa}
+.top,nav,#login,#period,#recentBox,h2.title,.noprint{display:none!important}
+#printHead{display:block}
 .shell,.view{display:block!important}
-body.printing #v-dash,body.printing #v-hist{display:block!important}
-#v-trx,#v-file,#v-acct{display:none!important}
 }
 </style>
 </head>
@@ -110,7 +89,7 @@ body.printing #v-dash,body.printing #v-hist{display:block!important}
     </form>
     <span id="loginMsg" class="out" role="alert"></span>
     <small id="defHint"></small>
-    <small id="syncStatus">Mode cloud Supabase aktif (dengan cache lokal).</small>
+    <small id="syncStatus">Memeriksa koneksi Supabase...</small>
   </section>
 </div>
 
@@ -217,6 +196,7 @@ body.printing #v-dash,body.printing #v-hist{display:block!important}
     </div>
   </section>
 </div>
+
 <div class="view noprint" id="v-acct">
   <h2 class="title">Akun</h2>
   <p id="aMsg" role="status"></p>
@@ -240,29 +220,21 @@ body.printing #v-dash,body.printing #v-hist{display:block!important}
     </form>
   </section>
   <section class="adm"><h2>Akun lain</h2><div id="accounts"></div></section>
-  <small>Password disimpan sebagai hash SHA-256. Tersinkron ke Supabase agar bisa login lintas perangkat.</small>
 </div>
 </main>
 </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 'use strict';
-// GANTI 'ISI_PROJECT_URL_KAMU' dengan Project URL dari Supabase: Settings -> Data API
-const SUPABASE_URL = 'https://zgbvevpmvbdqvmijglzi.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_DFetapiXjqbf4TFRxc94Ng_7jXB68Bk';
-const sb = (SUPABASE_URL.startsWith('http') && SUPABASE_KEY)
-  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
-  : null;
+const SUPABASE_URL = 'https://zgbvevpmvbdqvmijglzi.supabase.co'.replace(/\/+$/, '');
+const SUPABASE_KEY = 'sb_publishable_DFetapiXjqbf4TFRxc94Ng_7jXB68Bk'.trim();
 
 const KEY = 'bukukas.v1';
-const PRESET = {
-  in: ['Gaji', 'Penjualan', 'Lainnya'],
-  out: ['Operasional', 'Makan', 'Transport', 'Utilitas', 'Lainnya']
-};
+const UKEY = KEY + '.users', SKEY = KEY + '.session';
+const PRESET = { in: ['Gaji', 'Penjualan', 'Lainnya'], out: ['Operasional', 'Makan', 'Transport', 'Utilitas', 'Lainnya'] };
 const NAME = { in: 'Pemasukan', out: 'Pengeluaran' };
 const $ = id => document.getElementById(id);
 const rp = n => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n);
@@ -272,19 +244,41 @@ const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date
 const tgl = s => parse(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
+async function sbRest(path, { method = 'GET', body, prefer } = {}) {
+  const cleanPath = String(path || '').replace(/^\/+/, '');
+  const url = `${SUPABASE_URL}/rest/v1/${cleanPath}`;
+  const headers = {
+    apikey: SUPABASE_KEY,
+    Authorization: `Bearer ${SUPABASE_KEY}`,
+    'Content-Type': 'application/json'
+  };
+  if (prefer) headers.Prefer = prefer;
+  const res = await fetch(url, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) {
+    const msg = (data && (data.message || data.error_description || data.hint)) || text || `HTTP ${res.status}`;
+    throw new Error(msg);
+  }
+  return data;
+}
+
 let db = { tx: [], cats: { in: [], out: [] } };
-let editId = null, trendChart, pieChart, locked = false;
-let users = [], me = null, view = 'dash', printing = false;
-const UKEY = KEY + '.users', SKEY = KEY + '.session';
+let editId = null, trendChart, pieChart, users = [], me = null, view = 'dash', cloudOk = false;
 const isAdmin = () => me?.role === 'admin';
 
 function validTx(t) {
-  return t && typeof t.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.date) && iso(parse(t.date)) === t.date &&
+  return t && typeof t.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.date) &&
     (t.type === 'in' || t.type === 'out') && typeof t.cat === 'string' && t.cat.trim() !== '' &&
     Number.isSafeInteger(t.amount) && t.amount > 0 && typeof t.note === 'string';
 }
 function clean(data) {
-  if (!data || !Array.isArray(data.tx)) throw new Error('Format data tidak dikenali');
+  if (!data || !Array.isArray(data.tx)) return { tx: [], cats: { in: [], out: [] } };
   const cats = { in: [], out: [] };
   for (const k of ['in', 'out']) {
     if (Array.isArray(data.cats?.[k])) cats[k] = data.cats[k].filter(c => typeof c === 'string' && c.trim()).map(c => c.slice(0, 40));
@@ -295,35 +289,35 @@ function loadLocal() {
   try {
     const raw = localStorage.getItem(KEY);
     db = raw ? clean(JSON.parse(raw)) : { tx: [], cats: { in: [], out: [] } };
-    locked = false;
-  } catch (e) {
-    locked = true;
-  }
+  } catch {}
 }
 async function syncDbFromCloud() {
-  if (!sb) return;
-  const { data, error } = await sb.from('kas_data').select('payload').eq('id', 'main').maybeSingle();
-  if (error || !data?.payload) return;
   try {
-    db = clean(data.payload);
-    localStorage.setItem(KEY, JSON.stringify(db));
-  } catch (e) {}
+    const rows = await sbRest('kas_data?id=eq.main&select=payload');
+    if (Array.isArray(rows) && rows[0]?.payload) {
+      db = clean(rows[0].payload);
+      localStorage.setItem(KEY, JSON.stringify(db));
+    }
+    cloudOk = true;
+  } catch (e) {
+    cloudOk = false;
+  }
 }
 async function save(next) {
   if (!isAdmin()) return false;
-  if (locked) { alert('Penyimpanan terkunci, perubahan tidak disimpan.'); return false; }
+  localStorage.setItem(KEY, JSON.stringify(next));
+  db = next;
   try {
-    localStorage.setItem(KEY, JSON.stringify(next));
-    db = next;
-    if (sb) {
-      const { error } = await sb.from('kas_data').upsert({ id: 'main', payload: next, updated_at: new Date().toISOString() });
-      if (error) alert('Tersimpan lokal, tapi gagal sync ke Supabase: ' + error.message);
-    }
-    return true;
+    await sbRest('kas_data?on_conflict=id', {
+      method: 'POST',
+      prefer: 'resolution=merge-duplicates,return=minimal',
+      body: { id: 'main', payload: next, updated_at: new Date().toISOString() }
+    });
+    cloudOk = true;
   } catch (e) {
-    alert('Gagal menyimpan.');
-    return false;
+    alert('Tersimpan lokal, gagal sync ke Supabase: ' + e.message);
   }
+  return true;
 }
 
 const catsOf = type => [...new Set([...PRESET[type], ...db.cats[type], ...db.tx.filter(t => t.type === type).map(t => t.cat)])];
@@ -345,7 +339,6 @@ function fillFilterCats() {
   $('fCat').innerHTML = option('', 'Semua kategori') + list.map(c => option(c)).join('');
   $('fCat').value = list.includes(cur) ? cur : '';
 }
-
 function select(from, to, useFilters) {
   const type = useFilters ? $('fType').value : '', cat = useFilters ? $('fCat').value : '';
   const q = useFilters ? $('q').value.trim().toLowerCase() : '';
@@ -361,100 +354,59 @@ function totals(list) {
   r.net = r.in - r.out;
   return r;
 }
-function previousRange() {
-  const from = $('dFrom').value, to = $('dTo').value;
-  if (!from || !to || from > to) return null;
-  const a = parse(from), b = parse(to), y = a.getFullYear(), m = a.getMonth();
-  if (a.getDate() === 1 && from.slice(0, 7) === to.slice(0, 7)) {
-    const last = new Date(y, m, 0).getDate();
-    const full = b.getDate() === new Date(y, m + 1, 0).getDate();
-    return [iso(new Date(y, m - 1, 1)), iso(new Date(y, m - 1, full ? last : Math.min(b.getDate(), last)))];
-  }
-  const days = Math.round((b - a) / 86400000) + 1;
-  return [iso(new Date(y, m, a.getDate() - days)), iso(new Date(y, m, a.getDate() - 1))];
-}
 function summary(list) {
-  const now = totals(list), range = previousRange();
-  const prevList = range ? select(...range, printing) : [];
-  const prev = totals(prevList);
-  for (const [k, el, dEl] of [['in', 'tin', 'din'], ['out', 'tout', 'dout'], ['net', 'net', 'dnet']]) {
-    $(el).textContent = rp(now[k]);
-    if (!range) { $(dEl).textContent = 'Pilih rentang tanggal untuk perbandingan'; continue; }
-    if (!prevList.length) { $(dEl).textContent = 'Belum ada data periode sebelumnya'; continue; }
-    const diff = now[k] - prev[k];
-    const pct = prev[k] ? ` (${(Math.abs(diff / prev[k]) * 100).toFixed(1).replace('.', ',')}%)` : '';
-    $(dEl).textContent = `${diff > 0 ? 'Naik ' : diff < 0 ? 'Turun ' : 'Tetap '}${rp(Math.abs(diff))}${pct} dibanding ${tgl(range[0])} sampai ${tgl(range[1])}`;
-  }
+  const now = totals(list);
+  $('tin').textContent = rp(now.in);
+  $('tout').textContent = rp(now.out);
+  $('net').textContent = rp(now.net);
   $('net').className = now.net < 0 ? 'out' : '';
+  $('din').textContent = $('dout').textContent = $('dnet').textContent = 'Periode terpilih';
 }
-
 function charts(list) {
-  trendChart?.destroy();
-  pieChart?.destroy();
+  trendChart?.destroy(); pieChart?.destroy();
   if (!window.Chart) return;
   const css = getComputedStyle(document.documentElement);
   const color = v => css.getPropertyValue(v).trim();
-  Chart.defaults.color = color('--mute');
-  Chart.defaults.borderColor = color('--line');
-  const base = { responsive: true, maintainAspectRatio: false, animation: false };
-
   const dates = [...new Set(list.map(t => t.date))].sort();
   const sum = (d, type) => list.filter(t => t.date === d && t.type === type).reduce((s, t) => s + t.amount, 0);
   trendChart = new Chart($('trend'), {
     type: 'bar',
-    data: {
-      labels: dates.map(tgl),
-      datasets: ['in', 'out'].map(k => ({ label: NAME[k], data: dates.map(d => sum(d, k)), backgroundColor: color('--' + k) }))
-    },
-    options: { ...base, scales: { y: { beginAtZero: true, ticks: { callback: v => new Intl.NumberFormat('id-ID', { notation: 'compact' }).format(v) } } },
-      plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rp(c.raw)}` } } } }
+    data: { labels: dates.map(tgl), datasets: ['in', 'out'].map(k => ({ label: NAME[k], data: dates.map(d => sum(d, k)), backgroundColor: color('--' + k) })) },
+    options: { responsive: true, maintainAspectRatio: false, animation: false }
   });
-
   const by = new Map();
   list.filter(t => t.type === 'out').forEach(t => by.set(t.cat, (by.get(t.cat) || 0) + t.amount));
   pieChart = new Chart($('pie'), {
     type: 'doughnut',
-    data: {
-      labels: [...by.keys()],
-      datasets: [{ data: [...by.values()], borderWidth: 1, backgroundColor: [...by.keys()].map((_, i) => `hsl(${(i * 137.5 + 220) % 360} 60% 55%)`) }]
-    },
-    options: { ...base, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: c => `${c.label}: ${rp(c.raw)}` } } } }
+    data: { labels: [...by.keys()], datasets: [{ data: [...by.values()], borderWidth: 1 }] },
+    options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { position: 'bottom' } } }
   });
-  $('noTrend').textContent = dates.length ? '' : 'Belum ada data pada filter ini.';
-  $('noPie').textContent = by.size ? '' : 'Belum ada pengeluaran pada filter ini.';
+  $('noTrend').textContent = dates.length ? '' : 'Belum ada data.';
+  $('noPie').textContent = by.size ? '' : 'Belum ada pengeluaran.';
 }
-
 const periodText = (a, b) => `${a ? tgl(a) : 'awal'} sampai ${b ? tgl(b) : 'akhir'}`;
 function render() {
   if (!me) return;
   fillFilterCats();
   const list = filtered();
-  const dash = printing ? list : newest(select($('dFrom').value, $('dTo').value));
+  const dash = newest(select($('dFrom').value, $('dTo').value));
   summary(dash);
-
-  $('recent').innerHTML = dash.slice(0, 5).map(t => `<tr><td>${tgl(t.date)}</td><td>${esc(t.cat)}<small>${esc(t.note)}</small></td><td class="num ${t.type}">${t.type === 'in' ? '+' : '-'}${rp(t.amount)}</td></tr>`).join('')
-    || '<tr><td>Belum ada transaksi pada periode ini.</td></tr>';
-
+  $('recent').innerHTML = dash.slice(0, 5).map(t => `<tr><td>${tgl(t.date)}</td><td>${esc(t.cat)}<small>${esc(t.note)}</small></td><td class="num ${t.type}">${t.type === 'in' ? '+' : '-'}${rp(t.amount)}</td></tr>`).join('') || '<tr><td>Belum ada transaksi.</td></tr>';
   const by = new Map();
   dash.filter(t => t.type === 'out').forEach(t => by.set(t.cat, (by.get(t.cat) || 0) + t.amount));
   const total = totals(dash).out;
   $('recap').innerHTML = [...by].sort((a, b) => b[1] - a[1]).map(([c, v]) => {
-    const p = v / total * 100;
-    return `<tr><td>${esc(c)}</td><td class="num">${rp(v)}</td><td class="num">${p.toFixed(1).replace('.', ',')}%</td><td><div class="bar"><i style="width:${p}%"></i></div></td></tr>`;
-  }).join('') || '<tr><td colspan="4">Belum ada pengeluaran pada periode ini.</td></tr>';
-
+    const p = total ? (v / total * 100) : 0;
+    return `<tr><td>${esc(c)}</td><td class="num">${rp(v)}</td><td class="num">${p.toFixed(1)}%</td><td><div class="bar"><i style="width:${p}%"></i></div></td></tr>`;
+  }).join('') || '<tr><td colspan="4">Belum ada pengeluaran.</td></tr>';
   $('count').textContent = list.length;
   $('rows').innerHTML = list.length ? list.map(t => `<tr>
     <td>${tgl(t.date)}</td><td class="${t.type}">${NAME[t.type]}</td><td>${esc(t.cat)}</td>
     <td class="note">${esc(t.note)}</td><td class="num ${t.type}">${rp(t.amount)}</td>
-    ${isAdmin() ? `<td class="noprint"><div class="row"><button data-edit="${esc(t.id)}">Edit</button><button data-del="${esc(t.id)}">Hapus</button></div></td>` : ''}</tr>`).join('')
-    : '<tr><td colspan="6">Tidak ada transaksi pada filter ini.</td></tr>';
-
-  const extra = [NAME[$('fType').value], $('fCat').value, $('q').value && `pencarian "${$('q').value}"`].filter(Boolean).join(', ');
-  const info = `Periode: ${periodText($('from').value, $('to').value)}${extra ? '. Filter: ' + extra : ''}`;
-  $('expInfo').textContent = `${list.length} transaksi sesuai filter di menu History. ${info}.`;
-  $('printInfo').textContent = `${info}. Dicetak ${new Date().toLocaleString('id-ID')}.`;
-  if (view === 'dash' || printing) charts(dash);
+    ${isAdmin() ? `<td><div class="row"><button data-edit="${esc(t.id)}">Edit</button><button data-del="${esc(t.id)}">Hapus</button></div></td>` : ''}</tr>`).join('') : '<tr><td colspan="6">Tidak ada transaksi.</td></tr>';
+  $('expInfo').textContent = `${list.length} transaksi. Periode: ${periodText($('from').value, $('to').value)}.`;
+  $('printInfo').textContent = `Periode: ${periodText($('from').value, $('to').value)}.`;
+  if (view === 'dash') charts(dash);
 }
 function show(v) {
   view = v;
@@ -463,69 +415,39 @@ function show(v) {
   $('period').hidden = v !== 'dash' && v !== 'trx';
   if (v === 'acct') openAccount();
   render();
-  scrollTo(0, 0);
 }
 document.querySelector('nav').onclick = e => { if (e.target.dataset.view) show(e.target.dataset.view); };
 
 function resetForm() {
-  editId = null;
-  $('form').reset();
-  $('date').value = iso(new Date());
-  $('formTitle').textContent = 'Tambah transaksi';
-  $('cancel').hidden = true;
-  fillCats();
+  editId = null; $('form').reset(); $('date').value = iso(new Date()); $('formTitle').textContent = 'Tambah transaksi'; $('cancel').hidden = true; fillCats();
 }
 $('form').onsubmit = async e => {
-  e.preventDefault();
-  if (!isAdmin()) return;
+  e.preventDefault(); if (!isAdmin()) return;
   const amount = Number($('amount').value.replace(/\D/g, ''));
   const type = $('type').value;
-  let cat = $('cat').value;
-  if (cat === '__new') cat = $('newCat').value.trim();
-  if (!$('date').value) return void ($('msg').textContent = 'Isi tanggal.');
-  if (!cat || cat === '__new') return void ($('msg').textContent = 'Isi nama kategori.');
-  if (!Number.isSafeInteger(amount) || amount <= 0) return void ($('msg').textContent = 'Nominal harus lebih dari 0.');
+  let cat = $('cat').value; if (cat === '__new') cat = $('newCat').value.trim();
+  if (!cat || cat === '__new' || !amount) return;
   const item = { id: editId || newId(), date: $('date').value, type, cat, amount, note: $('note').value.trim() };
   const next = structuredClone(db);
   const i = next.tx.findIndex(t => t.id === item.id);
   if (i < 0) next.tx.push(item); else next.tx[i] = item;
   if (!catsOf(type).includes(cat)) next.cats[type].push(cat);
-  if (!await save(next)) return;
-  resetForm();
-  render();
-  $('msg').textContent = 'Transaksi disimpan.';
+  await save(next); resetForm(); render(); $('msg').textContent = 'Transaksi disimpan.';
 };
-$('amount').oninput = e => {
-  const digits = e.target.value.replace(/\D/g, '').slice(0, 13);
-  e.target.value = digits ? Number(digits).toLocaleString('id-ID') : '';
-};
-$('type').onchange = () => fillCats();
-$('cat').onchange = toggleNew;
+$('amount').oninput = e => { const d = e.target.value.replace(/\D/g, '').slice(0, 13); e.target.value = d ? Number(d).toLocaleString('id-ID') : ''; };
+$('type').onchange = () => fillCats(); $('cat').onchange = toggleNew;
 $('cancel').onclick = () => { resetForm(); $('msg').textContent = ''; };
 $('rows').onclick = async e => {
   const { edit, del } = e.target.dataset;
   const t = db.tx.find(x => x.id === (edit || del));
   if (!t || !isAdmin()) return;
   if (edit) {
-    show('trx');
-    editId = t.id;
-    $('date').value = t.date;
-    $('type').value = t.type;
-    fillCats(t.cat);
-    $('amount').value = t.amount.toLocaleString('id-ID');
-    $('note').value = t.note;
-    $('formTitle').textContent = 'Edit transaksi';
-    $('cancel').hidden = false;
-    $('msg').textContent = '';
-    $('form').scrollIntoView({ block: 'center' });
-  } else if (confirm(`Hapus transaksi ${t.cat} ${rp(t.amount)} tanggal ${tgl(t.date)}?`)) {
-    if (await save({ ...db, tx: db.tx.filter(x => x.id !== t.id) })) {
-      if (editId === t.id) resetForm();
-      render();
-    }
+    show('trx'); editId = t.id; $('date').value = t.date; $('type').value = t.type; fillCats(t.cat);
+    $('amount').value = t.amount.toLocaleString('id-ID'); $('note').value = t.note; $('formTitle').textContent = 'Edit transaksi'; $('cancel').hidden = false;
+  } else if (confirm('Hapus transaksi ini?')) {
+    await save({ ...db, tx: db.tx.filter(x => x.id !== t.id) }); render();
   }
 };
-
 function monthFilter(a = 'from', b = 'to') {
   const n = new Date();
   $(a).value = iso(new Date(n.getFullYear(), n.getMonth(), 1));
@@ -536,81 +458,45 @@ $('thisMonth').onclick = () => { monthFilter(); render(); };
 $('all').onclick = () => { ['from', 'to', 'fType', 'fCat', 'q'].forEach(id => $(id).value = ''); render(); };
 $('dMonth').onclick = () => { monthFilter('dFrom', 'dTo'); render(); };
 $('dAll').onclick = () => { $('dFrom').value = $('dTo').value = ''; render(); };
-
 function download(content, name, mime) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([content], { type: mime }));
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  a.download = name; document.body.append(a); a.click(); a.remove();
 }
 const HEAD = ['Tanggal', 'Jenis', 'Kategori', 'Catatan', 'Nominal'];
-const safe = s => /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
-const table = () => filtered().reverse().map(t => [t.date, NAME[t.type], safe(t.cat), safe(t.note), t.amount]);
-function exportCSV() {
+$('csv').onclick = () => {
   const sep = $('sep').value;
-  const cell = v => `"${String(v).replace(/"/g, '""')}"`;
-  const text = [HEAD, ...table()].map(r => r.map(cell).join(sep)).join('\r\n');
+  const rows = filtered().reverse().map(t => [t.date, NAME[t.type], t.cat, t.note, t.amount]);
+  const text = [HEAD, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(sep)).join('\r\n');
   download('\ufeff' + text, `kas-${iso(new Date())}.csv`, 'text/csv;charset=utf-8');
-}
-$('csv').onclick = exportCSV;
+};
 $('xlsx').onclick = () => {
-  if (!window.XLSX) return exportCSV();
+  if (!window.XLSX) return $('csv').click();
   const rows = filtered().reverse().map(t => [t.date, NAME[t.type], t.cat, t.note, t.amount]);
   const ws = XLSX.utils.aoa_to_sheet([HEAD, ...rows]);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Transaksi');
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Transaksi');
   XLSX.writeFile(wb, `kas-${iso(new Date())}.xlsx`);
 };
 $('backup').onclick = () => download(JSON.stringify(db, null, 2), `backup-kas-${iso(new Date())}.json`, 'application/json');
 $('restore').onclick = () => { if (isAdmin()) $('file').click(); };
 $('file').onchange = async e => {
-  const f = e.target.files[0];
-  e.target.value = '';
-  if (!f || !isAdmin()) return;
-  try {
-    const raw = JSON.parse(await f.text());
-    const data = clean(raw);
-    const replace = $('mode').value === 'replace';
-    const map = new Map((replace ? [] : db.tx).map(t => [t.id, t]));
-    data.tx.forEach(t => map.set(t.id, t));
-    const cats = {};
-    for (const k of ['in', 'out']) cats[k] = [...new Set([...(replace ? [] : db.cats[k]), ...data.cats[k]])];
-    if (await save({ tx: [...map.values()], cats })) { resetForm(); render(); alert('Restore selesai.'); }
-  } catch (err) { alert('File backup tidak valid: ' + err.message); }
+  const f = e.target.files[0]; e.target.value = ''; if (!f || !isAdmin()) return;
+  const data = clean(JSON.parse(await f.text()));
+  const replace = $('mode').value === 'replace';
+  const map = new Map((replace ? [] : db.tx).map(t => [t.id, t]));
+  data.tx.forEach(t => map.set(t.id, t));
+  await save({ tx: [...map.values()], cats: data.cats }); render();
 };
-
 const root = document.documentElement;
-function setTheme(t) { root.dataset.theme = t; }
-let saved;
-try { saved = localStorage.getItem(KEY + '.theme'); } catch (e) {}
-setTheme(saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+let savedTheme; try { savedTheme = localStorage.getItem(KEY + '.theme'); } catch {}
+root.dataset.theme = savedTheme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 $('theme').onclick = () => {
-  setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
-  try { localStorage.setItem(KEY + '.theme', root.dataset.theme); } catch (e) {}
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem(KEY + '.theme', root.dataset.theme); } catch {}
   render();
 };
-let before;
-addEventListener('beforeprint', () => {
-  if (!me || printing) return;
-  before = { theme: root.dataset.theme, from: $('dFrom').value, to: $('dTo').value };
-  printing = true;
-  $('dFrom').value = $('from').value; $('dTo').value = $('to').value;
-  document.body.classList.add('printing');
-  setTheme('light'); render();
-});
-addEventListener('afterprint', () => {
-  if (!printing) return;
-  printing = false;
-  $('dFrom').value = before.from; $('dTo').value = before.to;
-  document.body.classList.remove('printing');
-  setTheme(before.theme); render();
-});
 $('print').onclick = () => print();
 
-/* ---------- Akun & Login (Supabase + Cache Lokal) ---------- */
 async function hash(password, salt) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + password));
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -619,65 +505,62 @@ async function makeUser(name, password, role, def = false) {
   const salt = newId() + newId();
   return { id: newId(), name, role, salt, hash: await hash(password, salt), def };
 }
-const validUser = u => u && ['id', 'name', 'salt', 'hash'].every(k => typeof u[k] === 'string') && (u.role === 'admin' || u.role === 'client');
-
 async function loadUsers() {
-  if (sb) {
-    const { data, error } = await sb.from('accounts').select('*');
-    if (!error && Array.isArray(data)) {
-      const mapped = data.map(row => ({
-        id: String(row.id),
-        name: String(row.username || row.name || '').toLowerCase(),
-        role: row.role === 'admin' ? 'admin' : 'client',
-        salt: String(row.salt || 'legacy'),
-        hash: String(row.password || row.hash || ''),
-        def: !!row.def
+  try {
+    const rows = await sbRest('accounts?select=*');
+    if (Array.isArray(rows)) {
+      users = rows.map(r => ({
+        id: String(r.id || newId()),
+        name: String(r.username || r.name || '').toLowerCase(),
+        role: r.role === 'admin' ? 'admin' : 'client',
+        salt: String(r.salt || 'legacy'),
+        hash: String(r.password || r.hash || ''),
+        def: !!r.def
       })).filter(u => u.name && u.hash);
-      if (mapped.length) {
-        users = mapped;
-        localStorage.setItem(UKEY, JSON.stringify(users));
-        return;
-      }
+      localStorage.setItem(UKEY, JSON.stringify(users));
+      cloudOk = true;
+      $('syncStatus').textContent = 'Terhubung ke Supabase (akun sinkron lintas perangkat).';
+      return;
     }
+  } catch (e) {
+    cloudOk = false;
+    $('syncStatus').textContent = 'Gagal konek Supabase: ' + e.message;
   }
-  const raw = localStorage.getItem(UKEY);
-  users = raw ? JSON.parse(raw).filter(validUser) : [];
+  try { users = JSON.parse(localStorage.getItem(UKEY) || '[]'); } catch { users = []; }
 }
 async function upsertUserCloud(u) {
-  if (!sb) return true;
-  const { error } = await sb.from('accounts').upsert({
-    id: u.id,
-    username: u.name,
-    password: u.hash,
-    role: u.role,
-    salt: u.salt,
-    def: !!u.def
-  }, { onConflict: 'username' });
-  if (error) { alert('Gagal simpan akun ke Supabase: ' + error.message); return false; }
-  return true;
+  try {
+    await sbRest('accounts?on_conflict=username', {
+      method: 'POST',
+      prefer: 'resolution=merge-duplicates,return=minimal',
+      body: { id: u.id, username: u.name, password: u.hash, role: u.role, salt: u.salt, def: !!u.def }
+    });
+    return true;
+  } catch (e) {
+    alert('Gagal simpan akun ke Supabase: ' + e.message);
+    return false;
+  }
 }
 async function deleteUserCloud(u) {
-  if (!sb) return true;
-  const { error } = await sb.from('accounts').delete().eq('username', u.name);
-  if (error) { alert('Gagal hapus akun di Supabase: ' + error.message); return false; }
-  return true;
+  try {
+    await sbRest(`accounts?username=eq.${encodeURIComponent(u.name)}`, { method: 'DELETE' });
+    return true;
+  } catch (e) {
+    alert('Gagal hapus akun di Supabase: ' + e.message);
+    return false;
+  }
 }
 function enter(user) {
   me = user;
   $('login').hidden = !!me;
   $('app').hidden = !me;
   document.body.classList.toggle('client', !!me && !isAdmin());
-  $('selfForm').reset(); $('addForm').reset(); $('accounts').innerHTML = '';
-  $('loginForm').reset();
-  $('defHint').textContent = users.some(u => u.def) ? 'Akun awal: admin / admin123 dan client / client123.' : '';
-  try { me ? sessionStorage.setItem(SKEY, me.id) : sessionStorage.removeItem(SKEY); } catch (e) {}
+  try { me ? sessionStorage.setItem(SKEY, me.id) : sessionStorage.removeItem(SKEY); } catch {}
   if (!me) return;
   $('who').textContent = me.name;
   $('role').textContent = isAdmin() ? 'Admin' : 'Client';
   monthFilter(); monthFilter('dFrom', 'dTo');
-  $('fType').value = $('fCat').value = $('q').value = $('msg').textContent = '';
-  resetForm();
-  show('dash');
+  resetForm(); show('dash');
 }
 $('loginForm').onsubmit = async e => {
   e.preventDefault();
@@ -687,60 +570,35 @@ $('loginForm').onsubmit = async e => {
   const u = users.find(x => x.name === name);
   if (!u) return void ($('loginMsg').textContent = 'Username atau password salah.');
   const ok = (u.salt === 'legacy' && u.hash === pass) || (await hash(pass, u.salt) === u.hash);
-  if (ok) {
-    $('loginMsg').textContent = '';
-    await syncDbFromCloud();
-    enter(u);
-  } else {
-    $('loginMsg').textContent = 'Username atau password salah.';
-  }
+  if (ok) { $('loginMsg').textContent = ''; await syncDbFromCloud(); enter(u); }
+  else $('loginMsg').textContent = 'Username atau password salah.';
 };
 $('logout').onclick = () => enter(null);
 
 function renderAccounts() {
   $('accounts').innerHTML = isAdmin() && users.filter(u => u.id !== me.id).map(u => `<div class="acct" data-id="${esc(u.id)}">
-    <label>Username (${u.role === 'admin' ? 'Admin' : 'Client'})<input value="${esc(u.name)}" maxlength="30" autocapitalize="none" autocomplete="off"></label>
-    <label>Password baru<input type="password" placeholder="Kosongkan jika tetap" autocomplete="new-password"></label>
+    <label>Username (${u.role === 'admin' ? 'Admin' : 'Client'})<input value="${esc(u.name)}" maxlength="30"></label>
+    <label>Password baru<input type="password" placeholder="Kosongkan jika tetap"></label>
     <button data-act="save">Simpan</button><button data-act="rm">Hapus</button></div>`).join('') || '<p>Belum ada akun lain.</p>';
 }
-function openAccount() {
-  $('selfForm').reset();
-  $('sUser').value = me.name;
-  $('aMsg').textContent = '';
-  renderAccounts();
-}
-const say = text => { $('aMsg').textContent = text; $('aMsg').scrollIntoView({ block: 'nearest' }); };
-function checkAccount(name, password, id) {
-  if (!name) return 'Isi username.';
-  if (users.some(u => u.name === name && u.id !== id)) return 'Username sudah dipakai.';
-  if (password && password.length < 6) return 'Password minimal 6 karakter.';
-  return '';
-}
+function openAccount() { $('selfForm').reset(); $('sUser').value = me.name; $('aMsg').textContent = ''; renderAccounts(); }
+const say = text => { $('aMsg').textContent = text; };
 async function updateUser(id, name, password) {
-  const u = users.find(x => x.id === id);
-  if (!u) return false;
+  const u = users.find(x => x.id === id); if (!u) return false;
   const updated = { ...u, name, def: password ? false : u.def };
-  if (password) {
-    updated.salt = newId() + newId();
-    updated.hash = await hash(password, updated.salt);
-  }
+  if (password) { updated.salt = newId() + newId(); updated.hash = await hash(password, updated.salt); }
   if (!await upsertUserCloud(updated)) return false;
-  await loadUsers();
-  return true;
+  await loadUsers(); return true;
 }
 $('selfForm').onsubmit = async e => {
   e.preventDefault();
   const name = $('sUser').value.trim().toLowerCase(), password = $('sNew').value;
-  const error = checkAccount(name, password, me.id);
-  if (error) return say(error);
+  if (password && password.length < 6) return say('Password minimal 6 karakter.');
   if (password !== $('sNew2').value) return say('Ulangan password baru tidak sama.');
   const ok = (me.salt === 'legacy' && me.hash === $('sOld').value) || (await hash($('sOld').value, me.salt) === me.hash);
   if (!ok) return say('Password saat ini salah.');
   if (!await updateUser(me.id, name, password)) return;
-  me = users.find(u => u.name === name) || me;
-  $('who').textContent = me.name;
-  openAccount();
-  say('Akun Anda diperbarui.');
+  me = users.find(u => u.name === name) || me; $('who').textContent = me.name; openAccount(); say('Akun diperbarui.');
 };
 $('accounts').onclick = async e => {
   const act = e.target.dataset.act, row = e.target.closest('.acct');
@@ -749,49 +607,35 @@ $('accounts').onclick = async e => {
   if (act === 'save') {
     const [n, p] = row.querySelectorAll('input');
     const name = n.value.trim().toLowerCase();
-    const error = checkAccount(name, p.value, u.id);
-    if (error) return say(error);
+    if (!name) return say('Isi username.');
+    if (p.value && p.value.length < 6) return say('Password minimal 6 karakter.');
     if (!await updateUser(u.id, name, p.value)) return;
     say(`Akun ${name} diperbarui.`);
-  } else {
-    if (!confirm(`Hapus akun ${u.name}?`) || !await deleteUserCloud(u)) return;
-    await loadUsers();
-    say(`Akun ${u.name} dihapus.`);
+  } else if (confirm(`Hapus akun ${u.name}?`) && await deleteUserCloud(u)) {
+    await loadUsers(); say(`Akun ${u.name} dihapus.`);
   }
   renderAccounts();
 };
 $('addForm').onsubmit = async e => {
-  e.preventDefault();
-  if (!isAdmin()) return;
+  e.preventDefault(); if (!isAdmin()) return;
   const name = $('nUser').value.trim().toLowerCase(), password = $('nPass').value;
-  const error = checkAccount(name, password);
-  if (error) return say(error);
+  if (users.some(u => u.name === name)) return say('Username sudah dipakai.');
   const user = await makeUser(name, password, $('nRole').value);
   if (!await upsertUserCloud(user)) return;
-  await loadUsers();
-  $('addForm').reset();
-  say(`Akun ${name} dibuat & tersinkron ke cloud.`);
-  renderAccounts();
+  await loadUsers(); $('addForm').reset(); say(`Akun ${name} dibuat & tersinkron ke cloud.`); renderAccounts();
 };
 
 (async () => {
   loadLocal();
-  if (!sb) {
-    $('login').hidden = false;
-    $('loginMsg').textContent = 'Isi SUPABASE_URL terlebih dahulu di dalam kode HTML.';
-    return;
-  }
   await loadUsers();
-  if (!users.length) {
-    const defAdmin = await makeUser('admin', 'admin123', 'admin', true);
-    const defClient = await makeUser('client', 'client123', 'client', true);
-    await upsertUserCloud(defAdmin);
-    await upsertUserCloud(defClient);
+  if (cloudOk && !users.length) {
+    await upsertUserCloud(await makeUser('admin', 'admin123', 'admin', true));
+    await upsertUserCloud(await makeUser('client', 'client123', 'client', true));
     await loadUsers();
   }
+  $('defHint').textContent = users.some(u => u.def) ? 'Akun awal: admin / admin123 dan client / client123.' : '';
   await syncDbFromCloud();
-  let id;
-  try { id = sessionStorage.getItem(SKEY); } catch (e) {}
+  let id; try { id = sessionStorage.getItem(SKEY); } catch {}
   enter(users.find(u => u.id === id) || null);
 })();
 </script>
