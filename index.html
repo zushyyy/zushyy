@@ -111,6 +111,10 @@ section{margin-bottom:10px;border-color:#aaa}
 <main>
 <div id="printHead"><h1>Laporan Kas</h1><p id="printInfo"></p></div>
 
+<section id="ownerBox" class="noprint adm">
+  <label>Lihat data akun<select id="owner"></select></label>
+</section>
+
 <section id="period" class="noprint">
   <div class="grid">
     <label>Periode dari<input type="date" id="dFrom"></label>
@@ -327,7 +331,19 @@ async function save(change) {
   return true;
 }
 
-const catsOf = type => [...new Set([...PRESET[type], ...db.cats[type], ...db.tx.filter(t => t.type === type).map(t => t.cat)])];
+// Pemilik data: client selalu dirinya sendiri, admin memilih satu akun (tidak pernah digabung)
+const ownerOf = t => t.owner || '';
+const activeOwner = () => isAdmin() ? $('owner').value : me?.id;
+const ownTx = () => db.tx.filter(t => ownerOf(t) === activeOwner());
+const ownerName = id => users.find(u => u.id === id)?.name || db.tx.find(t => ownerOf(t) === id)?.ownerName || (id ? 'akun terhapus' : 'data lama (tanpa pemilik)');
+function fillOwners() {
+  if (!isAdmin()) return;
+  const cur = $('owner').options.length ? $('owner').value : null;
+  const ids = [...new Set([...users.filter(u => u.role === 'client').map(u => u.id), me.id, ...db.tx.map(ownerOf)])];
+  $('owner').innerHTML = ids.map(id => option(id, id === me.id ? `${me.name} (saya)` : ownerName(id))).join('');
+  $('owner').value = ids.includes(cur) ? cur : ids[0];
+}
+const catsOf = type => [...new Set([...PRESET[type], ...ownTx().filter(t => t.type === type).map(t => t.cat)])];
 const option = (v, label = v) => `<option value="${esc(v)}">${esc(label)}</option>`;
 function fillCats(selected) {
   const list = catsOf($('type').value);
@@ -349,7 +365,7 @@ function fillFilterCats() {
 function select(from, to, useFilters) {
   const type = useFilters ? $('fType').value : '', cat = useFilters ? $('fCat').value : '';
   const q = useFilters ? $('q').value.trim().toLowerCase() : '';
-  return db.tx.filter(t => (!from || t.date >= from) && (!to || t.date <= to) &&
+  return ownTx().filter(t => (!from || t.date >= from) && (!to || t.date <= to) &&
     (!type || t.type === type) && (!cat || t.cat === cat) &&
     (!q || `${t.note} ${t.cat}`.toLowerCase().includes(q)));
 }
@@ -394,6 +410,7 @@ function charts(list) {
 const periodText = (a, b) => `${a ? tgl(a) : 'awal'} sampai ${b ? tgl(b) : 'akhir'}`;
 function render() {
   if (!me) return;
+  fillOwners();
   fillFilterCats();
   const list = filtered();
   const dash = newest(select($('dFrom').value, $('dTo').value));
@@ -411,8 +428,8 @@ function render() {
     <td>${tgl(t.date)}</td><td class="${t.type}">${NAME[t.type]}</td><td>${esc(t.cat)}</td>
     <td class="note">${esc(t.note)}</td><td class="num ${t.type}">${rp(t.amount)}</td>
     ${isAdmin() ? `<td><div class="row"><button data-edit="${esc(t.id)}">Edit</button><button data-del="${esc(t.id)}">Hapus</button></div></td>` : ''}</tr>`).join('') : '<tr><td colspan="6">Tidak ada transaksi.</td></tr>';
-  $('expInfo').textContent = `${list.length} transaksi. Periode: ${periodText($('from').value, $('to').value)}.`;
-  $('printInfo').textContent = `Periode: ${periodText($('from').value, $('to').value)}.`;
+  $('expInfo').textContent = `Akun ${ownerName(activeOwner())}: ${list.length} transaksi. Periode: ${periodText($('from').value, $('to').value)}.`;
+  $('printInfo').textContent = `Akun: ${ownerName(activeOwner())}. Periode: ${periodText($('from').value, $('to').value)}.`;
   if (view === 'dash') charts(dash);
 }
 function show(v) {
@@ -420,6 +437,7 @@ function show(v) {
   for (const k of ['dash', 'trx', 'hist', 'file', 'acct']) $('v-' + k).hidden = k !== v;
   document.querySelectorAll('nav button').forEach(b => b.dataset.view === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('period').hidden = v !== 'dash' && v !== 'trx';
+  $('ownerBox').hidden = v === 'acct';
   if (v === 'acct') openAccount();
   render();
 }
@@ -431,7 +449,7 @@ document.querySelector('nav').onclick = async e => {
 };
 
 function resetForm() {
-  editId = null; $('form').reset(); $('date').value = iso(new Date()); $('formTitle').textContent = 'Tambah transaksi'; $('cancel').hidden = true; fillCats();
+  editId = null; $('form').reset(); $('date').value = iso(new Date()); $('formTitle').textContent = isAdmin() ? `Tambah transaksi untuk ${ownerName(activeOwner())}` : 'Tambah transaksi'; $('cancel').hidden = true; fillCats();
 }
 $('form').onsubmit = async e => {
   e.preventDefault();
@@ -441,7 +459,10 @@ $('form').onsubmit = async e => {
   let cat = $('cat').value; if (cat === '__new') cat = $('newCat').value.trim();
   const date = $('date').value, note = $('note').value.trim();
   if (!date || !cat || cat === '__new' || !amount || !note) return void ($('msg').textContent = 'Lengkapi tanggal, kategori, nominal, dan keterangan.');
-  const item = { id: editId || newId(), date, type, cat, amount, note };
+  const old = db.tx.find(t => t.id === editId);
+  const owner = old ? ownerOf(old) : activeOwner();
+  if (!old && !owner) return void ($('msg').textContent = 'Pilih akun terlebih dahulu.');
+  const item = { id: editId || newId(), date, type, cat, amount, note, owner, ownerName: ownerName(owner) };
   $('save').disabled = true;
   $('msg').textContent = 'Menyimpan…';
   const saved = await save(next => {
@@ -473,6 +494,7 @@ function monthFilter(a = 'from', b = 'to') {
   $(a).value = iso(new Date(n.getFullYear(), n.getMonth(), 1));
   $(b).value = iso(new Date(n.getFullYear(), n.getMonth() + 1, 0));
 }
+$('owner').onchange = () => { resetForm(); $('msg').textContent = ''; render(); };
 ['from', 'to', 'fType', 'fCat', 'q', 'dFrom', 'dTo'].forEach(id => $(id).oninput = render);
 $('thisMonth').onclick = () => { monthFilter(); render(); };
 $('all').onclick = () => { ['from', 'to', 'fType', 'fCat', 'q'].forEach(id => $(id).value = ''); render(); };
@@ -497,15 +519,18 @@ $('xlsx').onclick = () => {
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Transaksi');
   XLSX.writeFile(wb, `kas-${iso(new Date())}.xlsx`);
 };
-$('backup').onclick = () => download(JSON.stringify(db, null, 2), `backup-kas-${iso(new Date())}.json`, 'application/json');
+$('backup').onclick = () => download(JSON.stringify({ tx: ownTx(), cats: db.cats }, null, 2), `backup-kas-${iso(new Date())}.json`, 'application/json');
 $('restore').onclick = () => { if (isAdmin()) $('file').click(); };
 $('file').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f || !isAdmin()) return;
   const data = clean(JSON.parse(await f.text()));
   const replace = $('mode').value === 'replace';
+  const target = activeOwner();
+  if (!confirm(`${replace ? 'Timpa' : 'Gabungkan ke'} data akun ${ownerName(target)} dengan ${data.tx.length} transaksi?`)) return;
   await save(cur => {
-    const map = new Map((replace ? [] : cur.tx).map(t => [t.id, t]));
-    data.tx.forEach(t => map.set(t.id, t));
+    // Timpa hanya menghapus data akun yang dipilih, akun lain tetap utuh
+    const map = new Map(cur.tx.filter(t => !replace || ownerOf(t) !== target).map(t => [t.id, t]));
+    data.tx.forEach(t => map.set(t.id, t.owner ? t : { ...t, owner: target, ownerName: ownerName(target) }));
     return { tx: [...map.values()], cats: data.cats };
   });
   render();
@@ -584,7 +609,8 @@ function enter(user) {
   $('who').textContent = me.name;
   $('role').textContent = isAdmin() ? 'Admin' : 'Client';
   monthFilter(); monthFilter('dFrom', 'dTo');
-  resetForm(); show('dash');
+  $('owner').innerHTML = ''; $('fType').value = $('fCat').value = $('q').value = $('msg').textContent = '';
+  fillOwners(); resetForm(); show('dash');
 }
 $('loginForm').onsubmit = async e => {
   e.preventDefault();
