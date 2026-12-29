@@ -135,7 +135,7 @@ section{margin-bottom:10px;border-color:#aaa}
 
 <div class="view" id="v-trx">
   <h2 class="title">Transaksi &amp; Rekap Pengeluaran</h2>
-  <section class="noprint adm">
+  <section class="noprint">
     <h2 id="formTitle">Tambah transaksi</h2>
     <form id="form">
       <div class="grid">
@@ -144,7 +144,7 @@ section{margin-bottom:10px;border-color:#aaa}
         <label>Kategori<select id="cat"></select></label>
         <label id="newWrap" hidden>Nama kategori baru<input id="newCat" maxlength="40"></label>
         <label>Nominal (Rp)<input id="amount" inputmode="numeric" placeholder="0" autocomplete="off" required></label>
-        <label>Catatan<input id="note" maxlength="200"></label>
+        <label>Untuk apa (keterangan)<input id="note" maxlength="200" placeholder="Contoh: beli bensin" required></label>
       </div>
       <p class="row">
         <button class="primary" id="save">Simpan transaksi</button>
@@ -303,20 +303,27 @@ async function syncDbFromCloud() {
     cloudOk = false;
   }
 }
-async function save(next) {
-  if (!isAdmin()) return false;
-  localStorage.setItem(KEY, JSON.stringify(next));
-  db = next;
+// Perubahan diterapkan ke data cloud terbaru agar input pengguna lain tidak tertimpa
+async function save(change) {
+  if (!me) return false;
+  await syncDbFromCloud();
+  if (!cloudOk) {
+    alert('Belum tersimpan: tidak bisa terhubung ke Supabase. Cek koneksi lalu coba lagi.');
+    return false;
+  }
+  const next = change(structuredClone(db));
   try {
     await sbRest('kas_data?on_conflict=id', {
       method: 'POST',
       prefer: 'resolution=merge-duplicates,return=minimal',
       body: { id: 'main', payload: next, updated_at: new Date().toISOString() }
     });
-    cloudOk = true;
   } catch (e) {
-    alert('Tersimpan lokal, gagal sync ke Supabase: ' + e.message);
+    alert('Belum tersimpan, gagal sync ke Supabase: ' + e.message);
+    return false;
   }
+  db = next;
+  localStorage.setItem(KEY, JSON.stringify(db));
   return true;
 }
 
@@ -416,23 +423,36 @@ function show(v) {
   if (v === 'acct') openAccount();
   render();
 }
-document.querySelector('nav').onclick = e => { if (e.target.dataset.view) show(e.target.dataset.view); };
+document.querySelector('nav').onclick = async e => {
+  if (!e.target.dataset.view) return;
+  show(e.target.dataset.view);
+  await syncDbFromCloud();
+  render();
+};
 
 function resetForm() {
   editId = null; $('form').reset(); $('date').value = iso(new Date()); $('formTitle').textContent = 'Tambah transaksi'; $('cancel').hidden = true; fillCats();
 }
 $('form').onsubmit = async e => {
-  e.preventDefault(); if (!isAdmin()) return;
+  e.preventDefault();
+  if (!me || (editId && !isAdmin())) return;
   const amount = Number($('amount').value.replace(/\D/g, ''));
   const type = $('type').value;
   let cat = $('cat').value; if (cat === '__new') cat = $('newCat').value.trim();
-  if (!cat || cat === '__new' || !amount) return;
-  const item = { id: editId || newId(), date: $('date').value, type, cat, amount, note: $('note').value.trim() };
-  const next = structuredClone(db);
-  const i = next.tx.findIndex(t => t.id === item.id);
-  if (i < 0) next.tx.push(item); else next.tx[i] = item;
-  if (!catsOf(type).includes(cat)) next.cats[type].push(cat);
-  await save(next); resetForm(); render(); $('msg').textContent = 'Transaksi disimpan.';
+  const date = $('date').value, note = $('note').value.trim();
+  if (!date || !cat || cat === '__new' || !amount || !note) return void ($('msg').textContent = 'Lengkapi tanggal, kategori, nominal, dan keterangan.');
+  const item = { id: editId || newId(), date, type, cat, amount, note };
+  $('save').disabled = true;
+  $('msg').textContent = 'Menyimpan…';
+  const saved = await save(next => {
+    const i = next.tx.findIndex(t => t.id === item.id);
+    if (i < 0) next.tx.push(item); else next.tx[i] = item;
+    if (!PRESET[type].includes(cat) && !next.cats[type].includes(cat)) next.cats[type].push(cat);
+    return next;
+  });
+  $('save').disabled = false;
+  if (saved) { resetForm(); render(); }
+  $('msg').textContent = saved ? 'Transaksi disimpan.' : 'Transaksi belum tersimpan.';
 };
 $('amount').oninput = e => { const d = e.target.value.replace(/\D/g, '').slice(0, 13); e.target.value = d ? Number(d).toLocaleString('id-ID') : ''; };
 $('type').onchange = () => fillCats(); $('cat').onchange = toggleNew;
@@ -445,7 +465,7 @@ $('rows').onclick = async e => {
     show('trx'); editId = t.id; $('date').value = t.date; $('type').value = t.type; fillCats(t.cat);
     $('amount').value = t.amount.toLocaleString('id-ID'); $('note').value = t.note; $('formTitle').textContent = 'Edit transaksi'; $('cancel').hidden = false;
   } else if (confirm('Hapus transaksi ini?')) {
-    await save({ ...db, tx: db.tx.filter(x => x.id !== t.id) }); render();
+    await save(cur => ({ ...cur, tx: cur.tx.filter(x => x.id !== t.id) })); render();
   }
 };
 function monthFilter(a = 'from', b = 'to') {
@@ -483,10 +503,14 @@ $('file').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f || !isAdmin()) return;
   const data = clean(JSON.parse(await f.text()));
   const replace = $('mode').value === 'replace';
-  const map = new Map((replace ? [] : db.tx).map(t => [t.id, t]));
-  data.tx.forEach(t => map.set(t.id, t));
-  await save({ tx: [...map.values()], cats: data.cats }); render();
+  await save(cur => {
+    const map = new Map((replace ? [] : cur.tx).map(t => [t.id, t]));
+    data.tx.forEach(t => map.set(t.id, t));
+    return { tx: [...map.values()], cats: data.cats };
+  });
+  render();
 };
+
 const root = document.documentElement;
 let savedTheme; try { savedTheme = localStorage.getItem(KEY + '.theme'); } catch {}
 root.dataset.theme = savedTheme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
