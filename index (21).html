@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buku Kas Harian</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2ef;--card:#fff;--ink:#17233f;--mute:#5b667a;--line:#cdd6d2;--in:#0b7a4b;--out:#b42335;--acc:#23408e;color-scheme:light}
+:root[data-theme=dark]{--bg:#111a2b;--card:#19243a;--ink:#e8edf7;--mute:#9fabc2;--line:#33415e;--in:#4fd69c;--out:#ff8291;--acc:#8fabff;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:16px;display:grid;gap:16px}
+main>*{min-width:0}
+header,.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+header h1{margin:0 auto 0 0;font-size:1.6rem}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px}
+h2{font-size:1.05rem;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+label{display:grid;gap:4px;font-size:.85rem;color:var(--mute)}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:8px 10px;min-width:0;width:100%}
+button{width:auto;cursor:pointer;font-weight:500}
+button.primary{background:var(--acc);border-color:var(--acc);color:var(--card)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);padding:0}
+.sum div{padding:16px;min-width:0}
+.sum div+div{border-left:1px solid var(--line)}
+.sum b{display:block;font-size:clamp(1.05rem,3vw,1.8rem);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.sum #net{border-bottom:4px double currentColor;display:inline-block}
+small{color:var(--mute);display:block}
+.in{color:var(--in)}.out{color:var(--out)}
+.charts{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+.charts>section{min-width:0}
+.box{position:relative;height:260px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+td.num,th.num{text-align:right;white-space:nowrap}
+td.note{overflow-wrap:anywhere;min-width:140px}
+[hidden]{display:none!important}
+#printHead{display:none}
+@media(max-width:720px){
+.charts{grid-template-columns:1fr}
+.sum{grid-template-columns:1fr}
+.sum div+div{border-left:0;border-top:1px solid var(--line)}
+}
+@media print{
+@page{margin:12mm}
+body{background:#fff;font-size:11px}
+main{padding:0;display:block}
+section{margin-bottom:10px;border-color:#aaa}
+header,.noprint{display:none!important}
+#printHead{display:block}
+.charts{grid-template-columns:1fr 1fr}
+.box{height:200px}
+canvas{max-width:100%!important;max-height:200px!important}
+.scroll{overflow:visible}
+tr{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Buku Kas Harian</h1>
+  <button id="theme">Ganti tema</button>
+  <button id="backup">Backup JSON</button>
+  <button id="restore">Restore JSON</button>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+</header>
+<div id="printHead"><h1>Laporan Kas</h1><p id="printInfo"></p></div>
+
+<section class="sum" aria-live="polite">
+  <div>Total pemasukan<b class="in" id="tin"></b><small id="din"></small></div>
+  <div>Total pengeluaran<b class="out" id="tout"></b><small id="dout"></small></div>
+  <div>Saldo bersih<br><b id="net"></b><small id="dnet"></small></div>
+</section>
+
+<section class="noprint">
+  <h2 id="formTitle">Tambah transaksi</h2>
+  <form id="form">
+    <div class="grid">
+      <label>Tanggal<input type="date" id="date" required></label>
+      <label>Jenis<select id="type"><option value="out">Pengeluaran</option><option value="in">Pemasukan</option></select></label>
+      <label>Kategori<select id="cat"></select></label>
+      <label id="newWrap" hidden>Nama kategori baru<input id="newCat" maxlength="40"></label>
+      <label>Nominal (Rp)<input id="amount" inputmode="numeric" placeholder="0" autocomplete="off" required></label>
+      <label>Catatan<input id="note" maxlength="200"></label>
+    </div>
+    <p class="row">
+      <button class="primary" id="save">Simpan transaksi</button>
+      <button type="button" id="cancel" hidden>Batal edit</button>
+      <span id="msg" role="status"></span>
+    </p>
+  </form>
+</section>
+
+<section class="noprint">
+  <h2>Filter</h2>
+  <div class="grid">
+    <label>Dari tanggal<input type="date" id="from"></label>
+    <label>Sampai tanggal<input type="date" id="to"></label>
+    <label>Jenis<select id="fType"><option value="">Semua jenis</option><option value="in">Pemasukan</option><option value="out">Pengeluaran</option></select></label>
+    <label>Kategori<select id="fCat"></select></label>
+    <label>Cari<input type="search" id="q" placeholder="Catatan atau kategori"></label>
+  </div>
+  <p class="row"><button id="thisMonth">Bulan ini</button><button id="all">Semua data</button></p>
+</section>
+
+<div class="charts">
+  <section><h2>Tren harian</h2><div class="box"><canvas id="trend"></canvas></div><small id="noTrend"></small></section>
+  <section><h2>Kategori pengeluaran</h2><div class="box"><canvas id="pie"></canvas></div><small id="noPie"></small></section>
+</div>
+
+<section>
+  <h2>Transaksi (<span id="count">0</span>)</h2>
+  <div class="row noprint">
+    <button id="csv">Export CSV</button>
+    <button id="xlsx">Export Excel</button>
+    <button id="print">Cetak / PDF</button>
+    <label class="row">Pemisah CSV <select id="sep" style="width:auto"><option value=";">Titik koma (;)</option><option value=",">Koma (,)</option></select></label>
+  </div>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Catatan</th><th class="num">Nominal</th><th class="noprint">Aksi</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+'use strict';
+const KEY = 'bukukas.v1';
+const PRESET = {
+  in: ['Gaji', 'Penjualan', 'Lainnya'],
+  out: ['Operasional', 'Makan', 'Transport', 'Utilitas', 'Lainnya']
+};
+const NAME = { in: 'Pemasukan', out: 'Pengeluaran' };
+const $ = id => document.getElementById(id);
+const rp = n => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n);
+// Semua teks dari pengguna wajib lewat esc() sebelum masuk innerHTML (cegah XSS)
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Tanggal memakai zona waktu perangkat, bukan UTC
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const tgl = s => parse(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+let db = { tx: [], cats: { in: [], out: [] } };
+let editId = null, trendChart, pieChart, locked = false;
+
+/* ---------- Penyimpanan ---------- */
+function validTx(t) {
+  return t && typeof t.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.date) && iso(parse(t.date)) === t.date &&
+    (t.type === 'in' || t.type === 'out') && typeof t.cat === 'string' && t.cat.trim() !== '' &&
+    Number.isSafeInteger(t.amount) && t.amount > 0 && typeof t.note === 'string';
+}
+function clean(data) {
+  if (!data || !Array.isArray(data.tx)) throw new Error('Format data tidak dikenali');
+  const cats = { in: [], out: [] };
+  for (const k of ['in', 'out']) {
+    if (Array.isArray(data.cats?.[k])) cats[k] = data.cats[k].filter(c => typeof c === 'string' && c.trim()).map(c => c.slice(0, 40));
+  }
+  return { tx: data.tx.filter(validTx), cats };
+}
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    db = raw ? clean(JSON.parse(raw)) : { tx: [], cats: { in: [], out: [] } };
+    locked = false;
+  } catch (e) {
+    locked = true;
+    alert('Data tersimpan tidak bisa dibaca. Penyimpanan dikunci agar data lama tidak tertimpa.');
+  }
+}
+function save(next) {
+  if (locked) { alert('Penyimpanan terkunci, perubahan tidak disimpan.'); return false; }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next));
+    db = next;
+    return true;
+  } catch (e) {
+    alert('Gagal menyimpan. Penyimpanan browser penuh atau diblokir.');
+    return false;
+  }
+}
+
+/* ---------- Kategori ---------- */
+const catsOf = type => [...new Set([...PRESET[type], ...db.cats[type], ...db.tx.filter(t => t.type === type).map(t => t.cat)])];
+const option = (v, label = v) => `<option value="${esc(v)}">${esc(label)}</option>`;
+function fillCats(selected) {
+  const list = catsOf($('type').value);
+  $('cat').innerHTML = list.map(c => option(c)).join('') + option('__new', '+ Kategori baru…');
+  if (selected && list.includes(selected)) $('cat').value = selected;
+  toggleNew();
+}
+function toggleNew() {
+  const on = $('cat').value === '__new';
+  $('newWrap').hidden = !on;
+  $('newCat').required = on;
+}
+function fillFilterCats() {
+  const cur = $('fCat').value;
+  const list = [...new Set([...catsOf('in'), ...catsOf('out')])];
+  $('fCat').innerHTML = option('', 'Semua kategori') + list.map(c => option(c)).join('');
+  $('fCat').value = list.includes(cur) ? cur : '';
+}
+
+/* ---------- Filter dan ringkasan ---------- */
+function select(from, to) {
+  const type = $('fType').value, cat = $('fCat').value, q = $('q').value.trim().toLowerCase();
+  return db.tx.filter(t => (!from || t.date >= from) && (!to || t.date <= to) &&
+    (!type || t.type === type) && (!cat || t.cat === cat) &&
+    (!q || `${t.note} ${t.cat}`.toLowerCase().includes(q)));
+}
+const filtered = () => select($('from').value, $('to').value).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+function totals(list) {
+  const r = { in: 0, out: 0 };
+  list.forEach(t => r[t.type] += t.amount);
+  r.net = r.in - r.out;
+  return r;
+}
+// Periode pembanding: bulan sebelumnya, atau rentang sepanjang sama tepat sebelumnya
+function previousRange() {
+  const from = $('from').value, to = $('to').value;
+  if (!from || !to || from > to) return null;
+  const a = parse(from), b = parse(to), y = a.getFullYear(), m = a.getMonth();
+  if (a.getDate() === 1 && from.slice(0, 7) === to.slice(0, 7)) {
+    const last = new Date(y, m, 0).getDate();
+    const full = b.getDate() === new Date(y, m + 1, 0).getDate();
+    return [iso(new Date(y, m - 1, 1)), iso(new Date(y, m - 1, full ? last : Math.min(b.getDate(), last)))];
+  }
+  const days = Math.round((b - a) / 86400000) + 1;
+  return [iso(new Date(y, m, a.getDate() - days)), iso(new Date(y, m, a.getDate() - 1))];
+}
+function summary(list) {
+  const now = totals(list), range = previousRange();
+  const prevList = range ? select(...range) : [];
+  const prev = totals(prevList);
+  for (const [k, el, dEl] of [['in', 'tin', 'din'], ['out', 'tout', 'dout'], ['net', 'net', 'dnet']]) {
+    $(el).textContent = rp(now[k]);
+    if (!range) { $(dEl).textContent = 'Pilih rentang tanggal untuk perbandingan'; continue; }
+    if (!prevList.length) { $(dEl).textContent = 'Belum ada data periode sebelumnya'; continue; }
+    const diff = now[k] - prev[k];
+    const pct = prev[k] ? ` (${(Math.abs(diff / prev[k]) * 100).toFixed(1).replace('.', ',')}%)` : '';
+    $(dEl).textContent = `${diff > 0 ? 'Naik ' : diff < 0 ? 'Turun ' : 'Tetap '}${rp(Math.abs(diff))}${pct} dibanding ${tgl(range[0])} sampai ${tgl(range[1])}`;
+  }
+  $('net').className = now.net < 0 ? 'out' : '';
+}
+
+/* ---------- Grafik ---------- */
+function charts(list) {
+  trendChart?.destroy();
+  pieChart?.destroy();
+  if (!window.Chart) {
+    $('noTrend').textContent = $('noPie').textContent = 'Grafik butuh koneksi internet untuk memuat Chart.js.';
+    return;
+  }
+  const css = getComputedStyle(document.documentElement);
+  const color = v => css.getPropertyValue(v).trim();
+  Chart.defaults.color = color('--mute');
+  Chart.defaults.borderColor = color('--line');
+  const base = { responsive: true, maintainAspectRatio: false, animation: false };
+
+  const dates = [...new Set(list.map(t => t.date))].sort();
+  const sum = (d, type) => list.filter(t => t.date === d && t.type === type).reduce((s, t) => s + t.amount, 0);
+  trendChart = new Chart($('trend'), {
+    type: 'bar',
+    data: {
+      labels: dates.map(tgl),
+      datasets: ['in', 'out'].map(k => ({ label: NAME[k], data: dates.map(d => sum(d, k)), backgroundColor: color('--' + k) }))
+    },
+    options: { ...base, scales: { y: { beginAtZero: true, ticks: { callback: v => new Intl.NumberFormat('id-ID', { notation: 'compact' }).format(v) } } },
+      plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rp(c.raw)}` } } } }
+  });
+
+  const by = new Map();
+  list.filter(t => t.type === 'out').forEach(t => by.set(t.cat, (by.get(t.cat) || 0) + t.amount));
+  pieChart = new Chart($('pie'), {
+    type: 'doughnut',
+    data: {
+      labels: [...by.keys()],
+      datasets: [{ data: [...by.values()], borderWidth: 1, backgroundColor: [...by.keys()].map((_, i) => `hsl(${(i * 137.5 + 220) % 360} 60% 55%)`) }]
+    },
+    options: { ...base, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: c => `${c.label}: ${rp(c.raw)}` } } } }
+  });
+  $('noTrend').textContent = dates.length ? '' : 'Belum ada data pada filter ini.';
+  $('noPie').textContent = by.size ? '' : 'Belum ada pengeluaran pada filter ini.';
+}
+
+/* ---------- Tampilan ---------- */
+function render() {
+  fillFilterCats();
+  const list = filtered();
+  summary(list);
+  $('count').textContent = list.length;
+  $('rows').innerHTML = list.length ? list.map(t => `<tr>
+    <td>${tgl(t.date)}</td><td class="${t.type}">${NAME[t.type]}</td><td>${esc(t.cat)}</td>
+    <td class="note">${esc(t.note)}</td><td class="num ${t.type}">${rp(t.amount)}</td>
+    <td class="noprint"><div class="row"><button data-edit="${esc(t.id)}">Edit</button><button data-del="${esc(t.id)}">Hapus</button></div></td></tr>`).join('')
+    : '<tr><td colspan="6">Tidak ada transaksi. Tambahkan lewat formulir di atas atau ubah filter.</td></tr>';
+  const period = `${$('from').value ? tgl($('from').value) : 'awal'} sampai ${$('to').value ? tgl($('to').value) : 'akhir'}`;
+  const extra = [NAME[$('fType').value], $('fCat').value, $('q').value && `pencarian "${$('q').value}"`].filter(Boolean).join(', ');
+  $('printInfo').textContent = `Periode: ${period}${extra ? '. Filter: ' + extra : ''}. Dicetak ${new Date().toLocaleString('id-ID')}.`;
+  charts(list);
+}
+
+/* ---------- Form ---------- */
+function resetForm() {
+  editId = null;
+  $('form').reset();
+  $('date').value = iso(new Date());
+  $('formTitle').textContent = 'Tambah transaksi';
+  $('cancel').hidden = true;
+  fillCats();
+}
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const amount = Number($('amount').value.replace(/\D/g, ''));
+  const type = $('type').value;
+  let cat = $('cat').value;
+  if (cat === '__new') cat = $('newCat').value.trim();
+  if (!$('date').value) return void ($('msg').textContent = 'Isi tanggal.');
+  if (!cat || cat === '__new') return void ($('msg').textContent = 'Isi nama kategori.');
+  if (!Number.isSafeInteger(amount) || amount <= 0) return void ($('msg').textContent = 'Nominal harus lebih dari 0.');
+  const item = { id: editId || newId(), date: $('date').value, type, cat, amount, note: $('note').value.trim() };
+  const next = structuredClone(db);
+  const i = next.tx.findIndex(t => t.id === item.id);
+  if (i < 0) next.tx.push(item); else next.tx[i] = item;
+  if (!catsOf(type).includes(cat)) next.cats[type].push(cat);
+  if (!save(next)) return;
+  resetForm();
+  render();
+  $('msg').textContent = filtered().some(t => t.id === item.id) ? 'Transaksi disimpan.' : 'Disimpan, tetapi tersembunyi oleh filter.';
+};
+$('amount').oninput = e => {
+  const digits = e.target.value.replace(/\D/g, '').slice(0, 13);
+  e.target.value = digits ? Number(digits).toLocaleString('id-ID') : '';
+};
+$('type').onchange = () => fillCats();
+$('cat').onchange = toggleNew;
+$('cancel').onclick = () => { resetForm(); $('msg').textContent = ''; };
+$('rows').onclick = e => {
+  const { edit, del } = e.target.dataset;
+  const t = db.tx.find(x => x.id === (edit || del));
+  if (!t) return;
+  if (edit) {
+    editId = t.id;
+    $('date').value = t.date;
+    $('type').value = t.type;
+    fillCats(t.cat);
+    $('amount').value = t.amount.toLocaleString('id-ID');
+    $('note').value = t.note;
+    $('formTitle').textContent = 'Edit transaksi';
+    $('cancel').hidden = false;
+    $('msg').textContent = '';
+    $('form').scrollIntoView({ block: 'center' });
+  } else if (confirm(`Hapus transaksi ${t.cat} ${rp(t.amount)} tanggal ${tgl(t.date)}?`)) {
+    if (save({ ...db, tx: db.tx.filter(x => x.id !== t.id) })) {
+      if (editId === t.id) resetForm();
+      render();
+    }
+  }
+};
+
+/* ---------- Filter ---------- */
+function monthFilter() {
+  const n = new Date();
+  $('from').value = iso(new Date(n.getFullYear(), n.getMonth(), 1));
+  $('to').value = iso(new Date(n.getFullYear(), n.getMonth() + 1, 0));
+}
+['from', 'to', 'fType', 'fCat', 'q'].forEach(id => $(id).oninput = render);
+$('thisMonth').onclick = () => { monthFilter(); render(); };
+$('all').onclick = () => { ['from', 'to', 'fType', 'fCat', 'q'].forEach(id => $(id).value = ''); render(); };
+
+/* ---------- Export, backup, restore ---------- */
+function download(content, name, mime) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const HEAD = ['Tanggal', 'Jenis', 'Kategori', 'Catatan', 'Nominal'];
+// Teks yang diawali = + - @ diberi tanda kutip agar tidak dijalankan sebagai rumus
+const safe = s => /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+const table = () => filtered().reverse().map(t => [t.date, NAME[t.type], safe(t.cat), safe(t.note), t.amount]);
+function exportCSV() {
+  const sep = $('sep').value;
+  const cell = v => `"${String(v).replace(/"/g, '""')}"`;
+  const text = [HEAD, ...table()].map(r => r.map(cell).join(sep)).join('\r\n');
+  download('\ufeff' + text, `kas-${iso(new Date())}.csv`, 'text/csv;charset=utf-8');
+}
+$('csv').onclick = exportCSV;
+$('xlsx').onclick = () => {
+  if (!window.XLSX) {
+    alert('Library Excel tidak termuat (offline). File CSV akan diunduh sebagai gantinya.');
+    return exportCSV();
+  }
+  const rows = filtered().reverse().map(t => [t.date, NAME[t.type], t.cat, t.note, t.amount]);
+  const ws = XLSX.utils.aoa_to_sheet([HEAD, ...rows]);
+  ws['!cols'] = [12, 14, 18, 40, 16].map(wch => ({ wch }));
+  rows.forEach((_, i) => ws['E' + (i + 2)].z = '#,##0');
+  const s = totals(filtered());
+  const ws2 = XLSX.utils.aoa_to_sheet([['Ringkasan', 'Rupiah'], ['Total pemasukan', s.in], ['Total pengeluaran', s.out], ['Saldo bersih', s.net]]);
+  ws2['!cols'] = [{ wch: 22 }, { wch: 18 }];
+  ['B2', 'B3', 'B4'].forEach(c => ws2[c].z = '#,##0');
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Transaksi');
+  XLSX.utils.book_append_sheet(wb, ws2, 'Ringkasan');
+  XLSX.writeFile(wb, `kas-${iso(new Date())}.xlsx`);
+};
+$('backup').onclick = () => download(JSON.stringify(db, null, 2), `backup-kas-${iso(new Date())}.json`, 'application/json');
+$('restore').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const raw = JSON.parse(await f.text());
+    const data = clean(raw);
+    const skipped = raw.tx.length - data.tx.length;
+    if (!confirm(`Gabungkan ${data.tx.length} transaksi dari backup? Data dengan ID sama akan diganti versi backup.${skipped ? ` ${skipped} data tidak valid dilewati.` : ''}`)) return;
+    const map = new Map(db.tx.map(t => [t.id, t]));
+    data.tx.forEach(t => map.set(t.id, t));
+    const cats = {};
+    for (const k of ['in', 'out']) cats[k] = [...new Set([...db.cats[k], ...data.cats[k]])];
+    if (save({ tx: [...map.values()], cats })) {
+      resetForm();
+      render();
+      alert('Restore selesai. Pilih "Semua data" jika transaksi belum terlihat.');
+    }
+  } catch (err) {
+    alert('File backup tidak valid: ' + err.message);
+  }
+};
+
+/* ---------- Tema dan cetak ---------- */
+const root = document.documentElement;
+function setTheme(t) { root.dataset.theme = t; }
+let saved;
+try { saved = localStorage.getItem(KEY + '.theme'); } catch (e) {}
+setTheme(saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+$('theme').onclick = () => {
+  setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+  try { localStorage.setItem(KEY + '.theme', root.dataset.theme); } catch (e) {}
+  render();
+};
+// Laporan selalu dicetak dengan tema terang
+let before;
+addEventListener('beforeprint', () => { before = root.dataset.theme; setTheme('light'); render(); });
+addEventListener('afterprint', () => { setTheme(before); render(); });
+$('print').onclick = () => print();
+// Sinkron jika aplikasi dibuka di dua tab
+addEventListener('storage', e => { if (e.key === KEY) { load(); render(); } });
+
+load();
+monthFilter();
+resetForm();
+render();
+</script>
+</body>
+</html>
