@@ -76,6 +76,19 @@ section{margin-bottom:10px;border-color:#aaa}
 #printHead{display:block}
 .shell,.view{display:block!important}
 }
+/* History: di layar sempit tiap transaksi jadi kartu agar tombol Hapus selalu terlihat */
+#v-hist .scroll{container-type:inline-size}
+@media screen{@container (max-width:700px){
+#v-hist table,#v-hist tbody{display:block}
+#v-hist thead{display:none}
+#v-hist tr{display:flex;flex-wrap:wrap;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+#v-hist td{display:block;padding:0;border:0}
+#v-hist td.num{margin-left:auto;font-weight:700}
+#v-hist td.note{flex-basis:100%;min-width:0}
+#v-hist td.note:empty{display:none}
+#v-hist td.noprint{flex-basis:100%}
+#v-hist td .row{justify-content:flex-end}
+}}
 </style>
 </head>
 <body>
@@ -112,7 +125,11 @@ section{margin-bottom:10px;border-color:#aaa}
 <div id="printHead"><h1>Laporan Kas</h1><p id="printInfo"></p></div>
 
 <section id="ownerBox" class="noprint adm">
-  <label>Lihat data akun<select id="owner"></select></label>
+  <form id="ownerForm" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">
+    <label style="flex:1;min-width:180px">Lihat data akun<select id="owner"></select></label>
+    <button type="submit" class="primary" id="ownerBtn">Tampilkan</button>
+  </form>
+  <small id="ownerMsg" role="status"></small>
 </section>
 
 <section id="period" class="noprint">
@@ -175,7 +192,7 @@ section{margin-bottom:10px;border-color:#aaa}
     <p class="row"><button id="thisMonth">Bulan ini</button><button id="all">Semua data</button></p>
   </section>
   <section><h2>Transaksi (<span id="count">0</span>)</h2><div class="scroll"><table>
-    <thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Catatan</th><th class="num">Nominal</th><th class="noprint adm">Aksi</th></tr></thead>
+    <thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Catatan</th><th class="num">Nominal</th><th class="noprint">Aksi</th></tr></thead>
     <tbody id="rows"></tbody></table></div></section>
 </div>
 
@@ -333,7 +350,8 @@ async function save(change) {
 
 // Pemilik data: client selalu dirinya sendiri, admin memilih satu akun (tidak pernah digabung)
 const ownerOf = t => t.owner || '';
-const activeOwner = () => isAdmin() ? $('owner').value : me?.id;
+let picked = null; // akun yang sedang ditampilkan admin, berubah lewat tombol Tampilkan
+const activeOwner = () => isAdmin() ? picked : me?.id;
 const ownTx = () => db.tx.filter(t => ownerOf(t) === activeOwner());
 const ownerName = id => users.find(u => u.id === id)?.name || db.tx.find(t => ownerOf(t) === id)?.ownerName || (id ? 'akun terhapus' : 'data lama (tanpa pemilik)');
 function fillOwners() {
@@ -341,7 +359,8 @@ function fillOwners() {
   const cur = $('owner').options.length ? $('owner').value : null;
   const ids = [...new Set([...users.filter(u => u.role === 'client').map(u => u.id), me.id, ...db.tx.map(ownerOf)])];
   $('owner').innerHTML = ids.map(id => option(id, id === me.id ? `${me.name} (saya)` : ownerName(id))).join('');
-  $('owner').value = ids.includes(cur) ? cur : ids[0];
+  if (!ids.includes(picked)) picked = ids[0];
+  $('owner').value = ids.includes(cur) ? cur : picked;
 }
 const catsOf = type => [...new Set([...PRESET[type], ...ownTx().filter(t => t.type === type).map(t => t.cat)])];
 const option = (v, label = v) => `<option value="${esc(v)}">${esc(label)}</option>`;
@@ -427,7 +446,7 @@ function render() {
   $('rows').innerHTML = list.length ? list.map(t => `<tr>
     <td>${tgl(t.date)}</td><td class="${t.type}">${NAME[t.type]}</td><td>${esc(t.cat)}</td>
     <td class="note">${esc(t.note)}</td><td class="num ${t.type}">${rp(t.amount)}</td>
-    ${isAdmin() ? `<td><div class="row"><button data-edit="${esc(t.id)}">Edit</button><button data-del="${esc(t.id)}">Hapus</button></div></td>` : ''}</tr>`).join('') : '<tr><td colspan="6">Tidak ada transaksi.</td></tr>';
+    <td class="noprint"><div class="row">${isAdmin() ? `<button data-edit="${esc(t.id)}">Edit</button>` : ''}<button data-del="${esc(t.id)}">Hapus</button></div></td></tr>`).join('') : '<tr><td colspan="6">Tidak ada transaksi.</td></tr>';
   $('expInfo').textContent = `Akun ${ownerName(activeOwner())}: ${list.length} transaksi. Periode: ${periodText($('from').value, $('to').value)}.`;
   $('printInfo').textContent = `Akun: ${ownerName(activeOwner())}. Periode: ${periodText($('from').value, $('to').value)}.`;
   if (view === 'dash') charts(dash);
@@ -481,11 +500,12 @@ $('cancel').onclick = () => { resetForm(); $('msg').textContent = ''; };
 $('rows').onclick = async e => {
   const { edit, del } = e.target.dataset;
   const t = db.tx.find(x => x.id === (edit || del));
-  if (!t || !isAdmin()) return;
+  // Client hanya boleh menghapus transaksinya sendiri; edit khusus admin
+  if (!t || !me || (!isAdmin() && (edit || ownerOf(t) !== me.id))) return;
   if (edit) {
     show('trx'); editId = t.id; $('date').value = t.date; $('type').value = t.type; fillCats(t.cat);
     $('amount').value = t.amount.toLocaleString('id-ID'); $('note').value = t.note; $('formTitle').textContent = 'Edit transaksi'; $('cancel').hidden = false;
-  } else if (confirm('Hapus transaksi ini?')) {
+  } else if (confirm(`Hapus ${NAME[t.type]} ${t.cat} ${rp(t.amount)} tanggal ${tgl(t.date)}?`)) {
     await save(cur => ({ ...cur, tx: cur.tx.filter(x => x.id !== t.id) })); render();
   }
 };
@@ -494,7 +514,18 @@ function monthFilter(a = 'from', b = 'to') {
   $(a).value = iso(new Date(n.getFullYear(), n.getMonth(), 1));
   $(b).value = iso(new Date(n.getFullYear(), n.getMonth() + 1, 0));
 }
-$('owner').onchange = () => { resetForm(); $('msg').textContent = ''; render(); };
+$('ownerForm').onsubmit = async e => {
+  e.preventDefault();
+  const next = $('owner').value;
+  $('ownerBtn').disabled = true;
+  $('ownerMsg').textContent = 'Memuat…';
+  await syncDbFromCloud();
+  picked = next;
+  $('owner').value = next;
+  resetForm(); $('msg').textContent = ''; render();
+  $('ownerBtn').disabled = false;
+  $('ownerMsg').textContent = `Menampilkan data ${ownerName(picked)}${cloudOk ? '' : ' (offline, data tersimpan di perangkat ini)'}.`;
+};
 ['from', 'to', 'fType', 'fCat', 'q', 'dFrom', 'dTo'].forEach(id => $(id).oninput = render);
 $('thisMonth').onclick = () => { monthFilter(); render(); };
 $('all').onclick = () => { ['from', 'to', 'fType', 'fCat', 'q'].forEach(id => $(id).value = ''); render(); };
@@ -609,7 +640,7 @@ function enter(user) {
   $('who').textContent = me.name;
   $('role').textContent = isAdmin() ? 'Admin' : 'Client';
   monthFilter(); monthFilter('dFrom', 'dTo');
-  $('owner').innerHTML = ''; $('fType').value = $('fCat').value = $('q').value = $('msg').textContent = '';
+  $('owner').innerHTML = $('ownerMsg').textContent = ''; picked = null; $('fType').value = $('fCat').value = $('q').value = $('msg').textContent = '';
   fillOwners(); resetForm(); show('dash');
 }
 $('loginForm').onsubmit = async e => {
