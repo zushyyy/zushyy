@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Buku Kas Harian</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -57,77 +57,195 @@ canvas{max-width:100%!important;max-height:200px!important}
 .scroll{overflow:visible}
 tr{break-inside:avoid}
 }
+/* ---------- Tata letak aplikasi ---------- */
+section{border-radius:12px}
+input,select,button{border-radius:8px;min-height:42px}
+.top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:var(--card);border-bottom:1px solid var(--line)}
+.top h1{margin:0 auto 0 0;font-size:1.25rem}
+.badge{font-size:.75rem;font-weight:700;padding:2px 10px;border-radius:99px;border:1px solid var(--acc);color:var(--acc)}
+.shell{display:grid;grid-template-columns:220px minmax(0,1fr);max-width:1320px;margin:auto}
+nav{display:grid;gap:4px;align-content:start;padding:16px 8px;position:sticky;top:0;height:max-content}
+nav button{width:100%;text-align:left;border-color:transparent;background:none}
+nav button[aria-current]{background:var(--acc);color:var(--card)}
+main{width:100%;margin:0;align-content:start}
+.view{display:grid;gap:16px;min-width:0}
+.view>*{min-width:0}
+.view h2.title{font-size:1.4rem;margin:0}
+.bar{height:8px;border-radius:9px;background:var(--line);min-width:90px}
+.bar i{display:block;height:100%;border-radius:9px;background:var(--out)}
+#login{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:16px}
+#login section{width:min(360px,100%);display:grid;gap:12px;border-top:5px double var(--acc)}
+#login h1{margin:0}
+dialog{width:min(520px,94vw);max-height:85vh;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px}
+dialog::backdrop{background:#0008}
+.acct{display:grid;grid-template-columns:1fr 1fr auto auto;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+body.client .adm{display:none!important}
+@media screen and (max-width:720px){
+input,select{font-size:16px}
+.shell{display:block}
+nav{position:fixed;z-index:5;inset:auto 0 0 0;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+nav button{text-align:center;font-size:.7rem;line-height:1.25;padding:6px 2px}
+main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+.acct{grid-template-columns:1fr 1fr}
+#v-hist thead{display:none}
+#v-hist tr{display:grid;grid-template-columns:1fr auto;border-bottom:1px solid var(--line);padding:8px 0}
+#v-hist td{border:0;padding:2px 0;text-align:left}
+#v-hist td.note{grid-column:1/-1;min-width:0}
+}
+@media print{
+.top,nav,#login,#period,dialog,#recentBox,h2.title{display:none!important}
+.shell,.view{display:block!important}
+body.printing #v-dash,body.printing #v-hist{display:block!important}
+#v-trx,#v-file,#v-acct{display:none!important}
+}
 </style>
 </head>
 <body>
-<main>
-<header>
-  <h1>Buku Kas Harian</h1>
-  <button id="theme">Ganti tema</button>
-  <button id="backup">Backup JSON</button>
-  <button id="restore">Restore JSON</button>
-  <input type="file" id="file" accept=".json,application/json" hidden>
-</header>
-<div id="printHead"><h1>Laporan Kas</h1><p id="printInfo"></p></div>
-
-<section class="sum" aria-live="polite">
-  <div>Total pemasukan<b class="in" id="tin"></b><small id="din"></small></div>
-  <div>Total pengeluaran<b class="out" id="tout"></b><small id="dout"></small></div>
-  <div>Saldo bersih<br><b id="net"></b><small id="dnet"></small></div>
-</section>
-
-<section class="noprint">
-  <h2 id="formTitle">Tambah transaksi</h2>
-  <form id="form">
-    <div class="grid">
-      <label>Tanggal<input type="date" id="date" required></label>
-      <label>Jenis<select id="type"><option value="out">Pengeluaran</option><option value="in">Pemasukan</option></select></label>
-      <label>Kategori<select id="cat"></select></label>
-      <label id="newWrap" hidden>Nama kategori baru<input id="newCat" maxlength="40"></label>
-      <label>Nominal (Rp)<input id="amount" inputmode="numeric" placeholder="0" autocomplete="off" required></label>
-      <label>Catatan<input id="note" maxlength="200"></label>
-    </div>
-    <p class="row">
-      <button class="primary" id="save">Simpan transaksi</button>
-      <button type="button" id="cancel" hidden>Batal edit</button>
-      <span id="msg" role="status"></span>
-    </p>
-  </form>
-</section>
-
-<section class="noprint">
-  <h2>Filter</h2>
-  <div class="grid">
-    <label>Dari tanggal<input type="date" id="from"></label>
-    <label>Sampai tanggal<input type="date" id="to"></label>
-    <label>Jenis<select id="fType"><option value="">Semua jenis</option><option value="in">Pemasukan</option><option value="out">Pengeluaran</option></select></label>
-    <label>Kategori<select id="fCat"></select></label>
-    <label>Cari<input type="search" id="q" placeholder="Catatan atau kategori"></label>
-  </div>
-  <p class="row"><button id="thisMonth">Bulan ini</button><button id="all">Semua data</button></p>
-</section>
-
-<div class="charts">
-  <section><h2>Tren harian</h2><div class="box"><canvas id="trend"></canvas></div><small id="noTrend"></small></section>
-  <section><h2>Kategori pengeluaran</h2><div class="box"><canvas id="pie"></canvas></div><small id="noPie"></small></section>
+<div id="login" hidden>
+  <section>
+    <h1>Buku Kas Harian</h1>
+    <form id="loginForm" class="view">
+      <label>Username<input id="user" autocomplete="username" autocapitalize="none" required></label>
+      <label>Password<input id="pass" type="password" autocomplete="current-password" required></label>
+      <button class="primary">Masuk</button>
+    </form>
+    <span id="loginMsg" class="out" role="alert"></span>
+    <small id="defHint"></small>
+    <small>Aplikasi ini berjalan sepenuhnya di browser (localStorage). Pengamanan login hanya cocok untuk penggunaan internal atau ringan.</small>
+  </section>
 </div>
 
-<section>
-  <h2>Transaksi (<span id="count">0</span>)</h2>
-  <div class="row noprint">
-    <button id="csv">Export CSV</button>
-    <button id="xlsx">Export Excel</button>
-    <button id="print">Cetak / PDF</button>
-    <label class="row">Pemisah CSV <select id="sep" style="width:auto"><option value=";">Titik koma (;)</option><option value=",">Koma (,)</option></select></label>
-  </div>
-  <div class="scroll">
-    <table>
-      <thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Catatan</th><th class="num">Nominal</th><th class="noprint">Aksi</th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
+<div id="app" hidden>
+<header class="top">
+  <h1>Buku Kas Harian</h1>
+  <b id="who"></b><span class="badge" id="role"></span>
+  <button id="theme">Ganti Tema</button>
+  <button id="logout">Logout</button>
+</header>
+<div class="shell">
+<nav aria-label="Menu utama">
+  <button data-view="dash">Dashboard</button>
+  <button data-view="trx">Transaksi &amp; Rekap</button>
+  <button data-view="hist">History</button>
+  <button data-view="file">Ekstrak &amp; Backup</button>
+  <button data-view="acct">Akun</button>
+</nav>
+<main>
+<div id="printHead"><h1>Laporan Kas</h1><p id="printInfo"></p></div>
+
+<section id="period" class="noprint">
+  <div class="grid">
+    <label>Periode dari<input type="date" id="dFrom"></label>
+    <label>Sampai<input type="date" id="dTo"></label>
+    <div class="row"><button id="dMonth">Bulan ini</button><button id="dAll">Semua data</button></div>
   </div>
 </section>
+
+<div class="view" id="v-dash">
+  <h2 class="title">Dashboard</h2>
+  <section class="sum" aria-live="polite">
+    <div>Total pemasukan<b class="in" id="tin"></b><small id="din"></small></div>
+    <div>Total pengeluaran<b class="out" id="tout"></b><small id="dout"></small></div>
+    <div>Saldo bersih<br><b id="net"></b><small id="dnet"></small></div>
+  </section>
+  <div class="charts">
+    <section><h2>Tren harian</h2><div class="box"><canvas id="trend"></canvas></div><small id="noTrend"></small></section>
+    <section><h2>Kategori pengeluaran</h2><div class="box"><canvas id="pie"></canvas></div><small id="noPie"></small></section>
+  </div>
+  <section id="recentBox"><h2>5 transaksi terbaru</h2><div class="scroll"><table><tbody id="recent"></tbody></table></div></section>
+</div>
+
+<div class="view" id="v-trx">
+  <h2 class="title">Transaksi &amp; Rekap Pengeluaran</h2>
+  <section class="noprint adm">
+    <h2 id="formTitle">Tambah transaksi</h2>
+    <form id="form">
+      <div class="grid">
+        <label>Tanggal<input type="date" id="date" required></label>
+        <label>Jenis<select id="type"><option value="out">Pengeluaran</option><option value="in">Pemasukan</option></select></label>
+        <label>Kategori<select id="cat"></select></label>
+        <label id="newWrap" hidden>Nama kategori baru<input id="newCat" maxlength="40"></label>
+        <label>Nominal (Rp)<input id="amount" inputmode="numeric" placeholder="0" autocomplete="off" required></label>
+        <label>Catatan<input id="note" maxlength="200"></label>
+      </div>
+      <p class="row">
+        <button class="primary" id="save">Simpan transaksi</button>
+        <button type="button" id="cancel" hidden>Batal edit</button>
+        <span id="msg" role="status"></span>
+      </p>
+    </form>
+  </section>
+  <section><h2>Rekap pengeluaran per kategori</h2><div class="scroll"><table>
+    <thead><tr><th>Kategori</th><th class="num">Total</th><th class="num">Porsi</th><th></th></tr></thead>
+    <tbody id="recap"></tbody></table></div></section>
+</div>
+
+<div class="view" id="v-hist">
+  <h2 class="title">History</h2>
+  <section class="noprint">
+    <div class="grid">
+      <label>Dari tanggal<input type="date" id="from"></label>
+      <label>Sampai tanggal<input type="date" id="to"></label>
+      <label>Jenis<select id="fType"><option value="">Semua jenis</option><option value="in">Pemasukan</option><option value="out">Pengeluaran</option></select></label>
+      <label>Kategori<select id="fCat"></select></label>
+      <label>Cari<input type="search" id="q" placeholder="Catatan atau kategori"></label>
+    </div>
+    <p class="row"><button id="thisMonth">Bulan ini</button><button id="all">Semua data</button></p>
+  </section>
+  <section><h2>Transaksi (<span id="count">0</span>)</h2><div class="scroll"><table>
+    <thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Catatan</th><th class="num">Nominal</th><th class="noprint adm">Aksi</th></tr></thead>
+    <tbody id="rows"></tbody></table></div></section>
+</div>
+
+<div class="view noprint" id="v-file">
+  <h2 class="title">Ekstrak &amp; Backup File</h2>
+  <section>
+    <h2>Export laporan</h2>
+    <p id="expInfo"></p>
+    <div class="row">
+      <button id="csv">Export CSV</button><button id="xlsx">Export Excel</button><button id="print">Cetak / PDF</button>
+      <label class="row">Pemisah CSV <select id="sep" style="width:auto"><option value=";">Titik koma (;)</option><option value=",">Koma (,)</option></select></label>
+    </div>
+  </section>
+  <section>
+    <h2>Backup dan restore</h2>
+    <p>Backup berisi seluruh transaksi dan kategori (tanpa data akun).</p>
+    <div class="row">
+      <button id="backup">Backup JSON</button>
+      <label class="row adm">Mode restore <select id="mode" style="width:auto"><option value="merge">Gabungkan</option><option value="replace">Timpa semua</option></select></label>
+      <button id="restore">Restore JSON</button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </div>
+  </section>
+</div>
+<div class="view noprint" id="v-acct">
+  <h2 class="title">Akun</h2>
+  <p id="aMsg" role="status"></p>
+  <section>
+    <h2>Ubah username dan password saya</h2>
+    <form id="selfForm" class="grid">
+      <label>Username<input id="sUser" maxlength="30" autocapitalize="none" autocomplete="username" required></label>
+      <label>Password saat ini<input id="sOld" type="password" autocomplete="current-password" required></label>
+      <label>Password baru (kosongkan jika tetap)<input id="sNew" type="password" minlength="6" autocomplete="new-password"></label>
+      <label>Ulangi password baru<input id="sNew2" type="password" autocomplete="new-password"></label>
+      <button class="primary">Simpan perubahan</button>
+    </form>
+  </section>
+  <section class="adm">
+    <h2>Buat akun baru</h2>
+    <form id="addForm" class="grid">
+      <label>Username<input id="nUser" maxlength="30" autocapitalize="none" autocomplete="off" required></label>
+      <label>Password (minimal 6 karakter)<input id="nPass" type="password" minlength="6" autocomplete="new-password" required></label>
+      <label>Role<select id="nRole"><option value="client">Client</option><option value="admin">Admin</option></select></label>
+      <button class="primary">Buat akun</button>
+    </form>
+  </section>
+  <section class="adm"><h2>Akun lain</h2><div id="accounts"></div></section>
+  <small>Password disimpan sebagai hash SHA-256. Karena data ada di browser ini, pengamanannya hanya cocok untuk penggunaan internal atau ringan.</small>
+</div>
 </main>
+</div>
+</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -151,6 +269,9 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 
 let db = { tx: [], cats: { in: [], out: [] } };
 let editId = null, trendChart, pieChart, locked = false;
+let users = [], me = null, view = 'dash', printing = false;
+const UKEY = KEY + '.users', SKEY = KEY + '.session';
+const isAdmin = () => me?.role === 'admin';
 
 /* ---------- Penyimpanan ---------- */
 function validTx(t) {
@@ -177,6 +298,7 @@ function load() {
   }
 }
 function save(next) {
+  if (!isAdmin()) return false;
   if (locked) { alert('Penyimpanan terkunci, perubahan tidak disimpan.'); return false; }
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
@@ -210,13 +332,15 @@ function fillFilterCats() {
 }
 
 /* ---------- Filter dan ringkasan ---------- */
-function select(from, to) {
-  const type = $('fType').value, cat = $('fCat').value, q = $('q').value.trim().toLowerCase();
+function select(from, to, useFilters) {
+  const type = useFilters ? $('fType').value : '', cat = useFilters ? $('fCat').value : '';
+  const q = useFilters ? $('q').value.trim().toLowerCase() : '';
   return db.tx.filter(t => (!from || t.date >= from) && (!to || t.date <= to) &&
     (!type || t.type === type) && (!cat || t.cat === cat) &&
     (!q || `${t.note} ${t.cat}`.toLowerCase().includes(q)));
 }
-const filtered = () => select($('from').value, $('to').value).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+const newest = list => list.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+const filtered = () => newest(select($('from').value, $('to').value, true));
 function totals(list) {
   const r = { in: 0, out: 0 };
   list.forEach(t => r[t.type] += t.amount);
@@ -225,7 +349,7 @@ function totals(list) {
 }
 // Periode pembanding: bulan sebelumnya, atau rentang sepanjang sama tepat sebelumnya
 function previousRange() {
-  const from = $('from').value, to = $('to').value;
+  const from = $('dFrom').value, to = $('dTo').value;
   if (!from || !to || from > to) return null;
   const a = parse(from), b = parse(to), y = a.getFullYear(), m = a.getMonth();
   if (a.getDate() === 1 && from.slice(0, 7) === to.slice(0, 7)) {
@@ -238,7 +362,7 @@ function previousRange() {
 }
 function summary(list) {
   const now = totals(list), range = previousRange();
-  const prevList = range ? select(...range) : [];
+  const prevList = range ? select(...range, printing) : [];
   const prev = totals(prevList);
   for (const [k, el, dEl] of [['in', 'tin', 'din'], ['out', 'tout', 'dout'], ['net', 'net', 'dnet']]) {
     $(el).textContent = rp(now[k]);
@@ -292,21 +416,48 @@ function charts(list) {
 }
 
 /* ---------- Tampilan ---------- */
+const periodText = (a, b) => `${a ? tgl(a) : 'awal'} sampai ${b ? tgl(b) : 'akhir'}`;
 function render() {
+  if (!me) return;
   fillFilterCats();
   const list = filtered();
-  summary(list);
+  const dash = printing ? list : newest(select($('dFrom').value, $('dTo').value));
+  summary(dash);
+
+  $('recent').innerHTML = dash.slice(0, 5).map(t => `<tr><td>${tgl(t.date)}</td><td>${esc(t.cat)}<small>${esc(t.note)}</small></td><td class="num ${t.type}">${t.type === 'in' ? '+' : '-'}${rp(t.amount)}</td></tr>`).join('')
+    || '<tr><td>Belum ada transaksi pada periode ini.</td></tr>';
+
+  const by = new Map();
+  dash.filter(t => t.type === 'out').forEach(t => by.set(t.cat, (by.get(t.cat) || 0) + t.amount));
+  const total = totals(dash).out;
+  $('recap').innerHTML = [...by].sort((a, b) => b[1] - a[1]).map(([c, v]) => {
+    const p = v / total * 100;
+    return `<tr><td>${esc(c)}</td><td class="num">${rp(v)}</td><td class="num">${p.toFixed(1).replace('.', ',')}%</td><td><div class="bar"><i style="width:${p}%"></i></div></td></tr>`;
+  }).join('') || '<tr><td colspan="4">Belum ada pengeluaran pada periode ini.</td></tr>';
+
   $('count').textContent = list.length;
   $('rows').innerHTML = list.length ? list.map(t => `<tr>
     <td>${tgl(t.date)}</td><td class="${t.type}">${NAME[t.type]}</td><td>${esc(t.cat)}</td>
     <td class="note">${esc(t.note)}</td><td class="num ${t.type}">${rp(t.amount)}</td>
-    <td class="noprint"><div class="row"><button data-edit="${esc(t.id)}">Edit</button><button data-del="${esc(t.id)}">Hapus</button></div></td></tr>`).join('')
-    : '<tr><td colspan="6">Tidak ada transaksi. Tambahkan lewat formulir di atas atau ubah filter.</td></tr>';
-  const period = `${$('from').value ? tgl($('from').value) : 'awal'} sampai ${$('to').value ? tgl($('to').value) : 'akhir'}`;
+    ${isAdmin() ? `<td class="noprint"><div class="row"><button data-edit="${esc(t.id)}">Edit</button><button data-del="${esc(t.id)}">Hapus</button></div></td>` : ''}</tr>`).join('')
+    : '<tr><td colspan="6">Tidak ada transaksi pada filter ini.</td></tr>';
+
   const extra = [NAME[$('fType').value], $('fCat').value, $('q').value && `pencarian "${$('q').value}"`].filter(Boolean).join(', ');
-  $('printInfo').textContent = `Periode: ${period}${extra ? '. Filter: ' + extra : ''}. Dicetak ${new Date().toLocaleString('id-ID')}.`;
-  charts(list);
+  const info = `Periode: ${periodText($('from').value, $('to').value)}${extra ? '. Filter: ' + extra : ''}`;
+  $('expInfo').textContent = `${list.length} transaksi sesuai filter di menu History. ${info}.`;
+  $('printInfo').textContent = `${info}. Dicetak ${new Date().toLocaleString('id-ID')}.`;
+  if (view === 'dash' || printing) charts(dash);
 }
+function show(v) {
+  view = v;
+  for (const k of ['dash', 'trx', 'hist', 'file', 'acct']) $('v-' + k).hidden = k !== v;
+  document.querySelectorAll('nav button').forEach(b => b.dataset.view === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  $('period').hidden = v !== 'dash' && v !== 'trx';
+  if (v === 'acct') openAccount();
+  render();
+  scrollTo(0, 0);
+}
+document.querySelector('nav').onclick = e => { if (e.target.dataset.view) show(e.target.dataset.view); };
 
 /* ---------- Form ---------- */
 function resetForm() {
@@ -319,6 +470,7 @@ function resetForm() {
 }
 $('form').onsubmit = e => {
   e.preventDefault();
+  if (!isAdmin()) return;
   const amount = Number($('amount').value.replace(/\D/g, ''));
   const type = $('type').value;
   let cat = $('cat').value;
@@ -334,7 +486,7 @@ $('form').onsubmit = e => {
   if (!save(next)) return;
   resetForm();
   render();
-  $('msg').textContent = filtered().some(t => t.id === item.id) ? 'Transaksi disimpan.' : 'Disimpan, tetapi tersembunyi oleh filter.';
+  $('msg').textContent = 'Transaksi disimpan.';
 };
 $('amount').oninput = e => {
   const digits = e.target.value.replace(/\D/g, '').slice(0, 13);
@@ -346,8 +498,9 @@ $('cancel').onclick = () => { resetForm(); $('msg').textContent = ''; };
 $('rows').onclick = e => {
   const { edit, del } = e.target.dataset;
   const t = db.tx.find(x => x.id === (edit || del));
-  if (!t) return;
+  if (!t || !isAdmin()) return;
   if (edit) {
+    show('trx');
     editId = t.id;
     $('date').value = t.date;
     $('type').value = t.type;
@@ -367,14 +520,16 @@ $('rows').onclick = e => {
 };
 
 /* ---------- Filter ---------- */
-function monthFilter() {
+function monthFilter(a = 'from', b = 'to') {
   const n = new Date();
-  $('from').value = iso(new Date(n.getFullYear(), n.getMonth(), 1));
-  $('to').value = iso(new Date(n.getFullYear(), n.getMonth() + 1, 0));
+  $(a).value = iso(new Date(n.getFullYear(), n.getMonth(), 1));
+  $(b).value = iso(new Date(n.getFullYear(), n.getMonth() + 1, 0));
 }
-['from', 'to', 'fType', 'fCat', 'q'].forEach(id => $(id).oninput = render);
+['from', 'to', 'fType', 'fCat', 'q', 'dFrom', 'dTo'].forEach(id => $(id).oninput = render);
 $('thisMonth').onclick = () => { monthFilter(); render(); };
 $('all').onclick = () => { ['from', 'to', 'fType', 'fCat', 'q'].forEach(id => $(id).value = ''); render(); };
+$('dMonth').onclick = () => { monthFilter('dFrom', 'dTo'); render(); };
+$('dAll').onclick = () => { $('dFrom').value = $('dTo').value = ''; render(); };
 
 /* ---------- Export, backup, restore ---------- */
 function download(content, name, mime) {
@@ -416,24 +571,25 @@ $('xlsx').onclick = () => {
   XLSX.writeFile(wb, `kas-${iso(new Date())}.xlsx`);
 };
 $('backup').onclick = () => download(JSON.stringify(db, null, 2), `backup-kas-${iso(new Date())}.json`, 'application/json');
-$('restore').onclick = () => $('file').click();
+$('restore').onclick = () => { if (isAdmin()) $('file').click(); };
 $('file').onchange = async e => {
   const f = e.target.files[0];
   e.target.value = '';
-  if (!f) return;
+  if (!f || !isAdmin()) return;
   try {
     const raw = JSON.parse(await f.text());
     const data = clean(raw);
     const skipped = raw.tx.length - data.tx.length;
-    if (!confirm(`Gabungkan ${data.tx.length} transaksi dari backup? Data dengan ID sama akan diganti versi backup.${skipped ? ` ${skipped} data tidak valid dilewati.` : ''}`)) return;
-    const map = new Map(db.tx.map(t => [t.id, t]));
+    const replace = $('mode').value === 'replace';
+    if (!confirm(`${replace ? 'HAPUS semua data sekarang dan ganti dengan' : 'Gabungkan (ID sama diganti versi backup)'} ${data.tx.length} transaksi dari backup?${skipped ? ` ${skipped} data tidak valid dilewati.` : ''}`)) return;
+    const map = new Map((replace ? [] : db.tx).map(t => [t.id, t]));
     data.tx.forEach(t => map.set(t.id, t));
     const cats = {};
-    for (const k of ['in', 'out']) cats[k] = [...new Set([...db.cats[k], ...data.cats[k]])];
+    for (const k of ['in', 'out']) cats[k] = [...new Set([...(replace ? [] : db.cats[k]), ...data.cats[k]])];
     if (save({ tx: [...map.values()], cats })) {
       resetForm();
       render();
-      alert('Restore selesai. Pilih "Semua data" jika transaksi belum terlihat.');
+      alert('Restore selesai. Pilih "Semua data" di History jika transaksi belum terlihat.');
     }
   } catch (err) {
     alert('File backup tidak valid: ' + err.message);
@@ -451,18 +607,166 @@ $('theme').onclick = () => {
   try { localStorage.setItem(KEY + '.theme', root.dataset.theme); } catch (e) {}
   render();
 };
-// Laporan selalu dicetak dengan tema terang
+// Laporan dicetak dengan tema terang dan mengikuti filter History
 let before;
-addEventListener('beforeprint', () => { before = root.dataset.theme; setTheme('light'); render(); });
-addEventListener('afterprint', () => { setTheme(before); render(); });
+addEventListener('beforeprint', () => {
+  if (!me || printing) return;
+  before = { theme: root.dataset.theme, from: $('dFrom').value, to: $('dTo').value };
+  printing = true;
+  $('dFrom').value = $('from').value; $('dTo').value = $('to').value;
+  document.body.classList.add('printing');
+  setTheme('light'); render();
+});
+addEventListener('afterprint', () => {
+  if (!printing) return;
+  printing = false;
+  $('dFrom').value = before.from; $('dTo').value = before.to;
+  document.body.classList.remove('printing');
+  setTheme(before.theme); render();
+});
 $('print').onclick = () => print();
-// Sinkron jika aplikasi dibuka di dua tab
-addEventListener('storage', e => { if (e.key === KEY) { load(); render(); } });
 
-load();
-monthFilter();
-resetForm();
-render();
+/* ---------- Akun dan login ---------- */
+async function hash(password, salt) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + password));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function makeUser(name, password, role, def = false) {
+  const salt = newId() + newId();
+  return { id: newId(), name, role, salt, hash: await hash(password, salt), def };
+}
+const validUser = u => u && ['id', 'name', 'salt', 'hash'].every(k => typeof u[k] === 'string') && (u.role === 'admin' || u.role === 'client');
+function readUsers() {
+  const raw = localStorage.getItem(UKEY);
+  if (!raw) return null;
+  const list = JSON.parse(raw).filter(validUser);
+  if (!list.some(u => u.role === 'admin')) throw new Error('Data akun rusak');
+  return list;
+}
+function saveUsers(next) {
+  try { localStorage.setItem(UKEY, JSON.stringify(next)); users = next; return true; }
+  catch (e) { alert('Gagal menyimpan data akun.'); return false; }
+}
+function enter(user) {
+  me = user;
+  $('login').hidden = !!me;
+  $('app').hidden = !me;
+  document.body.classList.toggle('client', !!me && !isAdmin());
+  $('selfForm').reset(); $('addForm').reset(); $('accounts').innerHTML = '';
+  $('loginForm').reset();
+  $('defHint').textContent = users.some(u => u.def) ? 'Akun awal: admin / admin123 dan client / client123. Segera ganti passwordnya lewat menu Akun.' : '';
+  try { me ? sessionStorage.setItem(SKEY, me.id) : sessionStorage.removeItem(SKEY); } catch (e) {}
+  if (!me) return;
+  $('who').textContent = me.name;
+  $('role').textContent = isAdmin() ? 'Admin' : 'Client';
+  monthFilter(); monthFilter('dFrom', 'dTo');
+  $('fType').value = $('fCat').value = $('q').value = $('msg').textContent = '';
+  resetForm();
+  show('dash');
+}
+$('loginForm').onsubmit = async e => {
+  e.preventDefault();
+  const name = $('user').value.trim().toLowerCase();
+  const u = users.find(x => x.name === name);
+  if (u && await hash($('pass').value, u.salt) === u.hash) { $('loginMsg').textContent = ''; enter(u); }
+  else $('loginMsg').textContent = 'Username atau password salah.';
+};
+$('logout').onclick = () => enter(null);
+
+function renderAccounts() {
+  $('accounts').innerHTML = isAdmin() && users.filter(u => u.id !== me.id).map(u => `<div class="acct" data-id="${esc(u.id)}">
+    <label>Username (${u.role === 'admin' ? 'Admin' : 'Client'})<input value="${esc(u.name)}" maxlength="30" autocapitalize="none" autocomplete="off"></label>
+    <label>Password baru<input type="password" placeholder="Kosongkan jika tetap" autocomplete="new-password"></label>
+    <button data-act="save">Simpan</button><button data-act="rm">Hapus</button></div>`).join('') || '<p>Belum ada akun lain.</p>';
+}
+function openAccount() {
+  $('selfForm').reset();
+  $('sUser').value = me.name;
+  $('aMsg').textContent = '';
+  renderAccounts();
+}
+const say = text => { $('aMsg').textContent = text; $('aMsg').scrollIntoView({ block: 'nearest' }); };
+// Kembalikan pesan kesalahan, atau string kosong jika valid
+function checkAccount(name, password, id) {
+  if (!name) return 'Isi username.';
+  if (users.some(u => u.name === name && u.id !== id)) return 'Username sudah dipakai.';
+  if (password && password.length < 6) return 'Password minimal 6 karakter.';
+  return '';
+}
+async function updateUser(id, name, password) {
+  const u = users.find(x => x.id === id);
+  if (!u) return false;
+  const changes = { name };
+  if (password) Object.assign(changes, { hash: await hash(password, u.salt), def: false });
+  return saveUsers(users.map(x => x.id === id ? { ...x, ...changes } : x));
+}
+$('selfForm').onsubmit = async e => {
+  e.preventDefault();
+  const name = $('sUser').value.trim().toLowerCase(), password = $('sNew').value;
+  const error = checkAccount(name, password, me.id);
+  if (error) return say(error);
+  if (password !== $('sNew2').value) return say('Ulangan password baru tidak sama.');
+  if (await hash($('sOld').value, me.salt) !== me.hash) return say('Password saat ini salah.');
+  if (!await updateUser(me.id, name, password)) return;
+  me = users.find(u => u.id === me.id);
+  $('who').textContent = me.name;
+  openAccount();
+  say('Akun Anda diperbarui.');
+};
+$('accounts').onclick = async e => {
+  const act = e.target.dataset.act, row = e.target.closest('.acct');
+  const u = row && users.find(x => x.id === row.dataset.id);
+  if (!act || !u || u.id === me.id || !isAdmin()) return;
+  if (act === 'save') {
+    const [n, p] = row.querySelectorAll('input');
+    const name = n.value.trim().toLowerCase();
+    const error = checkAccount(name, p.value, u.id);
+    if (error) return say(error);
+    if (!await updateUser(u.id, name, p.value)) return;
+    say(`Akun ${name} diperbarui.`);
+  } else {
+    if (!confirm(`Hapus akun ${u.name}?`) || !saveUsers(users.filter(x => x.id !== u.id))) return;
+    say(`Akun ${u.name} dihapus.`);
+  }
+  renderAccounts();
+};
+$('addForm').onsubmit = async e => {
+  e.preventDefault();
+  if (!isAdmin()) return;
+  const name = $('nUser').value.trim().toLowerCase(), password = $('nPass').value;
+  const error = checkAccount(name, password);
+  if (error) return say(error);
+  const user = await makeUser(name, password, $('nRole').value);
+  if (!saveUsers([...users, user])) return;
+  $('addForm').reset();
+  say(`Akun ${name} dibuat.`);
+  renderAccounts();
+};
+
+// Sinkron jika aplikasi dibuka di dua tab
+addEventListener('storage', e => {
+  if (e.key === KEY) { load(); render(); }
+  if (e.key === UKEY) {
+    try { users = readUsers() || users; } catch (err) { return; }
+    if (me) { const u = users.find(x => x.id === me.id); if (!u) enter(null); else me = u; }
+  }
+});
+
+(async () => {
+  load();
+  try {
+    if (!crypto.subtle) throw new Error('Buka lewat HTTPS atau sebagai file lokal di browser desktop');
+    users = readUsers();
+    if (!users) saveUsers([await makeUser('admin', 'admin123', 'admin', true), await makeUser('client', 'client123', 'client', true)]);
+    let id;
+    try { id = sessionStorage.getItem(SKEY); } catch (e) {}
+    enter(users.find(u => u.id === id) || null);
+  } catch (e) {
+    users = [];
+    $('login').hidden = false;
+    $('loginMsg').textContent = 'Login tidak bisa disiapkan: ' + e.message;
+  }
+})();
 </script>
 </body>
 </html>
